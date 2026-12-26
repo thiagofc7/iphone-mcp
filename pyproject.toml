@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "iphone-mcp"
+version = "1.2.0"
+description = "Zero-dependency Python 3 MCP server for controlling a physical iPhone directly via WebDriverAgent (USB usbmuxd / Wi-Fi) and xcrun devicectl — no Appium required."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [
+  { name = "Thiago Fonseca Coelho" }
+]
+keywords = ["mcp", "model-context-protocol", "iphone", "ios", "webdriveragent", "automation", "claude-code", "ai-agents"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: MacOS X",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: MacOS",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Testing",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/thiagofc7/iphone-mcp"
+Repository = "https://github.com/thiagofc7/iphone-mcp"
+Issues = "https://github.com/thiagofc7/iphone-mcp/issues"
+
+[project.scripts]
+iphone-mcp = "iphone_mcp.server:run_stdio_server"
+
+[tool.setuptools.packages.find]
+include = ["iphone_mcp*"]

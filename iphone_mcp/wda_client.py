@@ -1,4 +1,4 @@
-"""Cliente HTTP direto para o WebDriverAgent (WDA) sobre USB (usbmuxd) e Wi-Fi/LAN sem Appium."""
+"""Direct HTTP client for WebDriverAgent (WDA) over native USB (usbmuxd) and Wi-Fi/LAN without Appium."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ SERVER_URL_RE = re.compile(r"ServerURLHere->(https?://[^\s<]+)<-ServerURLHere")
 
 
 class WDAError(RuntimeError):
-    """Erro de comunicacao ou execucao no WebDriverAgent."""
+    """Raised on WebDriverAgent transport or execution errors."""
 
     def __init__(self, message: str, status_code: Optional[int] = None, wda_error: Optional[str] = None):
         super().__init__(message)
@@ -53,6 +53,14 @@ class TransportTarget:
 
 def _norm_udid(udid: str) -> str:
     return (udid or "").replace("-", "").strip().lower()
+
+
+def _format_udid_if_needed(serial: str) -> str:
+    """Format a 24-hex USB serial from usbmuxd into standard Apple UDID format (XXXXXXXX-XXXXXXXXXXXXXXXX)."""
+    s = (serial or "").strip()
+    if len(s) == 24 and "-" not in s and all(c in "0123456789abcdefABCDEF" for c in s):
+        return f"{s[:8]}-{s[8:]}"
+    return s
 
 
 def _ensure_cache_dir() -> None:
@@ -114,7 +122,7 @@ def _usbmux_exchange(payload: Dict[str, Any], timeout: float = 3.0) -> Tuple[soc
         chunk = sock.recv(16 - len(resp_hdr))
         if not chunk:
             sock.close()
-            raise ConnectionError("usbmuxd encerrou a conexao ao ler cabecalho")
+            raise ConnectionError("usbmuxd closed the connection while reading header")
         resp_hdr += chunk
     length, _, _, _ = struct.unpack("<IIII", resp_hdr)
     remaining = length - 16
@@ -123,13 +131,13 @@ def _usbmux_exchange(payload: Dict[str, Any], timeout: float = 3.0) -> Tuple[soc
         chunk = sock.recv(remaining - len(data))
         if not chunk:
             sock.close()
-            raise ConnectionError("usbmuxd encerrou a conexao ao ler payload")
+            raise ConnectionError("usbmuxd closed the connection while reading payload")
         data += chunk
     return sock, plistlib.loads(data)
 
 
 def usbmux_list_devices() -> List[Dict[str, Any]]:
-    """Lista dispositivos iOS conectados via USB pelo daemon nativo /var/run/usbmuxd do macOS."""
+    """List USB-connected iOS devices via macOS's native `/var/run/usbmuxd` socket."""
     if not os.path.exists(USBMUXD_SOCKET):
         return []
     try:
@@ -160,7 +168,7 @@ def usbmux_list_devices() -> List[Dict[str, Any]]:
 
 
 class UsbmuxHTTPConnection(http.client.HTTPConnection):
-    """HTTPConnection que abre o socket TCP diretamente na porta do iPhone via /var/run/usbmuxd."""
+    """HTTPConnection tunneling directly to an iPhone TCP port through `/var/run/usbmuxd`."""
 
     def __init__(self, device_id: int, wda_port: int = 8100, timeout: float = 15.0):
         super().__init__("127.0.0.1", wda_port, timeout=timeout)
@@ -181,14 +189,14 @@ class UsbmuxHTTPConnection(http.client.HTTPConnection):
         if res.get("Number") != 0:
             sock.close()
             raise ConnectionRefusedError(
-                f"usbmuxd recusou conexao na porta {self._wda_port} (codigo={res.get('Number')})"
+                f"usbmuxd refused connection to port {self._wda_port} (code={res.get('Number')})"
             )
         sock.settimeout(self.timeout)
         self.sock = sock
 
 
 def find_latest_xctestrun() -> Optional[str]:
-    """Localiza o arquivo .xctestrun mais recente do WebDriverAgent no DerivedData do Xcode."""
+    """Find the most recent WebDriverAgent `.xctestrun` artifact in Xcode DerivedData."""
     patterns = [
         os.path.expanduser(
             "~/Library/Developer/Xcode/DerivedData/WebDriverAgent-*/Build/Products/WebDriverAgentRunner_iphoneos*-arm64.xctestrun"
@@ -208,7 +216,7 @@ def find_latest_xctestrun() -> Optional[str]:
 
 
 def find_wda_xcodeproj() -> Optional[str]:
-    """Localiza o WebDriverAgent.xcodeproj caso DerivedData tenha sido limpo e precise recompilar."""
+    """Locate `WebDriverAgent.xcodeproj` for automatic rebuilding if DerivedData was cleared."""
     repo_root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
     candidates = [
         DEFAULT_WDA_PROJECT,
@@ -241,7 +249,7 @@ def _tail_file(path: str, lines: int = 25) -> str:
 
 
 class WDAClient:
-    """Cliente de alto nivel para o WebDriverAgent sem depender do servidor Appium."""
+    """High-level WebDriverAgent client with zero external dependencies and no Appium server."""
 
     def __init__(
         self,
@@ -251,10 +259,10 @@ class WDAClient:
         wda_bundle_id: str = DEFAULT_WDA_BUNDLE_ID,
         explicit_url: str = DEFAULT_WDA_URL,
     ) -> None:
-        self.udid = udid
+        self.udid = udid.strip()
         self.port = port
-        self.team_id = team_id
-        self.wda_bundle_id = wda_bundle_id
+        self.team_id = team_id.strip()
+        self.wda_bundle_id = wda_bundle_id.strip()
         self.explicit_url = explicit_url.strip()
         self.target: Optional[TransportTarget] = None
         self.session_id: Optional[str] = None
@@ -262,6 +270,29 @@ class WDAClient:
         self._last_ok_at: float = 0.0
         self._cached_window_size: Optional[Tuple[int, int]] = None
         self._cached_window_at: float = 0.0
+
+    def resolve_udid(self) -> str:
+        """Return configured UDID or auto-detect a single USB-connected iPhone via usbmuxd."""
+        if self.udid:
+            return self.udid
+        usb_devs = [d for d in usbmux_list_devices() if d.get("connection_type") == "USB" and d.get("serial")]
+        if len(usb_devs) == 1:
+            detected = _format_udid_if_needed(str(usb_devs[0]["serial"]))
+            self.udid = detected
+            return detected
+        state_udid = str(_load_state().get("udid") or "").strip()
+        if state_udid:
+            self.udid = state_udid
+            return state_udid
+        if len(usb_devs) > 1:
+            serials = ", ".join(_format_udid_if_needed(str(d["serial"])) for d in usb_devs)
+            raise WDAError(
+                f"Multiple USB iPhones detected ({serials}). Set IPHONE_UDID to choose a target device."
+            )
+        raise WDAError(
+            "IPHONE_UDID is not set and no single USB iPhone was auto-detected. "
+            "Connect your iPhone over USB or export IPHONE_UDID=<device-udid>."
+        )
 
     def _raw_http(
         self,
@@ -320,10 +351,11 @@ class WDAClient:
         if self.explicit_url:
             add_http(self.explicit_url, "env")
 
-        # 1. USB direto via /var/run/usbmuxd (mais rapido e imune a troca de IP)
+        # 1. Direct USB over /var/run/usbmuxd (lowest latency, immune to Wi-Fi IP changes)
         usb_devs = [d for d in usbmux_list_devices() if d.get("connection_type") == "USB"]
         wanted = _norm_udid(self.udid)
-        usb_devs.sort(key=lambda d: (0 if _norm_udid(str(d.get("serial") or "")) == wanted else 1))
+        if wanted:
+            usb_devs.sort(key=lambda d: (0 if _norm_udid(str(d.get("serial") or "")) == wanted else 1))
         for dev in usb_devs:
             dev_id = dev.get("device_id")
             if isinstance(dev_id, int):
@@ -333,24 +365,24 @@ class WDAClient:
                     targets.append(
                         TransportTarget(
                             kind="usbmuxd",
-                            label=f"USB usbmuxd (device_id={dev_id}, porta={self.port})",
+                            label=f"USB usbmuxd (device_id={dev_id}, port={self.port})",
                             device_id=dev_id,
                             port=self.port,
                         )
                     )
 
-        # 2. Ultimo IP Wi-Fi conhecido do WDA
+        # 2. Last known Wi-Fi IP reported by WDA
         state = _load_state()
         last_ip = state.get("last_ip")
         if isinstance(last_ip, str) and last_ip.strip():
             add_http(f"http://{last_ip.strip()}:{self.port}", "wifi-cache")
 
-        # 3. Localhost (caso ja exista forward/tunel na 8100)
+        # 3. Localhost (if an external forward/tunnel is listening on port 8100)
         add_http(f"http://127.0.0.1:{self.port}", "localhost")
         return targets
 
     def probe(self, extra_url: Optional[str] = None, timeout: float = 2.5) -> Optional[Dict[str, Any]]:
-        """Tenta localizar um WDA ja em execucao em USB, Wi-Fi ou localhost."""
+        """Probe USB, cached Wi-Fi IP, and localhost for a running WebDriverAgent."""
         for candidate in self._candidate_targets(extra_url=extra_url):
             try:
                 code, data = self._raw_http(candidate, "GET", "/status", timeout=timeout)
@@ -370,7 +402,7 @@ class WDAClient:
         return None
 
     def start_wda(self, timeout_seconds: float = 40.0, allow_build: bool = True) -> Dict[str, Any]:
-        """Inicia o WebDriverAgentRunner no iPhone via xcodebuild (sem precisar do servidor Appium)."""
+        """Start `WebDriverAgentRunner` on the iPhone via `xcodebuild` (no Appium server needed)."""
         existing = self.probe()
         if existing:
             return {"already_running": True, "transport": self.target.label if self.target else None, "status": existing}
@@ -384,9 +416,8 @@ class WDAClient:
         mode = "reuse-existing-runner"
 
         if not reused_runner:
+            udid = self.resolve_udid()
             xctestrun = find_latest_xctestrun()
-            if not self.udid:
-                raise WDAError("IPHONE_UDID is not set. Export IPHONE_UDID=<your-device-udid> before auto-starting WebDriverAgent.")
             if xctestrun:
                 mode = "test-without-building"
                 cmd = [
@@ -395,14 +426,14 @@ class WDAClient:
                     "-xctestrun",
                     xctestrun,
                     "-destination",
-                    f"id={self.udid}",
+                    f"id={udid}",
                 ]
             elif allow_build:
                 proj = find_wda_xcodeproj()
                 if not proj:
                     raise WDAError(
-                        "Nem .xctestrun no DerivedData nem WebDriverAgent.xcodeproj foram encontrados. "
-                        "Defina IPHONE_WDA_PROJECT ou compile o WebDriverAgent uma vez pelo Xcode."
+                        "Neither a cached .xctestrun in DerivedData nor WebDriverAgent.xcodeproj was found. "
+                        "Run ./scripts/setup-wda.sh or set IPHONE_WDA_PROJECT."
                     )
                 mode = "build-for-testing+run"
                 timeout_seconds = max(timeout_seconds, 120.0)
@@ -415,9 +446,9 @@ class WDAClient:
                     "-scheme",
                     "WebDriverAgentRunner",
                     "-destination",
-                    f"id={self.udid}",
+                    f"id={udid}",
                     "-allowProvisioningUpdates",
-                    *( [f"DEVELOPMENT_TEAM={self.team_id}"] if self.team_id else [] ),
+                    *([f"DEVELOPMENT_TEAM={self.team_id}"] if self.team_id else []),
                     "CODE_SIGN_IDENTITY=Apple Development",
                     f"PRODUCT_BUNDLE_IDENTIFIER={self.wda_bundle_id}",
                     "GCC_TREAT_WARNINGS_AS_ERRORS=0",
@@ -425,7 +456,7 @@ class WDAClient:
                 ]
             else:
                 raise WDAError(
-                    "WDA nao esta rodando e nenhum .xctestrun foi encontrado no DerivedData (allow_build=false)."
+                    "WebDriverAgent is not running and no .xctestrun was found in DerivedData (allow_build=false)."
                 )
 
             log_fh = open(WDA_LOG_PATH, "w", encoding="utf-8")
@@ -446,7 +477,7 @@ class WDAClient:
                     "runner_pid": proc.pid,
                     "runner_started_at": int(time.time()),
                     "runner_mode": mode,
-                    "udid": self.udid,
+                    "udid": udid,
                 }
             )
 
@@ -470,24 +501,24 @@ class WDAClient:
                 elif time.time() - locked_seen_at >= 3.0:
                     self.stop_managed_wda(delete_session=False)
                     raise WDAError(
-                        "iPhone bloqueado: desbloqueie a tela do iPhone e tente novamente para o Xcode iniciar o WebDriverAgentRunner."
+                        "iPhone is locked: unlock the device screen and retry so Xcode can start WebDriverAgentRunner."
                     )
             if proc is not None and proc.poll() is not None:
                 tail = _tail_file(WDA_LOG_PATH, 30)
                 raise WDAError(
-                    f"xcodebuild encerrou prematuramente (codigo {proc.returncode}). "
-                    f"Verifique se o iPhone esta desbloqueado e conectado.\nUltimas linhas do log:\n{tail}"
+                    f"xcodebuild exited prematurely (code {proc.returncode}). "
+                    f"Verify the iPhone is unlocked and trusted.\nRecent log output:\n{tail}"
                 )
             time.sleep(0.8)
 
         tail = _tail_file(WDA_LOG_PATH, 25)
         raise WDAError(
-            f"Timeout ({timeout_seconds:.0f}s) aguardando WebDriverAgent ficar pronto no iPhone.\n"
-            f"Ultimas linhas de {WDA_LOG_PATH}:\n{tail}"
+            f"Timed out ({timeout_seconds:.0f}s) waiting for WebDriverAgent to become ready.\n"
+            f"Recent lines from {WDA_LOG_PATH}:\n{tail}"
         )
 
     def stop_managed_wda(self, delete_session: bool = True) -> Dict[str, Any]:
-        """Encerra o runner xcodebuild iniciado por este MCP (nunca mata processos externos)."""
+        """Stop the `xcodebuild` runner spawned by iphone-mcp (never kills external processes)."""
         deleted_session = False
         if delete_session and self.session_id and self.target:
             try:
@@ -516,9 +547,9 @@ class WDAClient:
             "deleted_session": deleted_session,
             "stopped_runner_pid": stopped_pid,
             "note": (
-                "Runner xcodebuild do iphone-mcp encerrado."
+                "Stopped iphone-mcp managed xcodebuild runner."
                 if stopped_pid
-                else "Nenhum runner xcodebuild iniciado pelo iphone-mcp estava ativo."
+                else "No managed xcodebuild runner was active."
             ),
         }
 
@@ -528,7 +559,7 @@ class WDAClient:
         allow_build: bool = True,
         force_probe: bool = False,
     ) -> Dict[str, Any]:
-        """Garante transporte ativo com o WDA e devolve /status (com TTL de 15s para evitar /status redundante)."""
+        """Ensure an active WDA transport and return `/status` (cached with 15s TTL to minimize round-trips)."""
         if (
             not force_probe
             and self.target is not None
@@ -555,13 +586,13 @@ class WDAClient:
             return st
         if not auto_start:
             raise WDAError(
-                "WebDriverAgent nao esta rodando no iPhone. Chame iphone_connect para iniciar automaticamente."
+                "WebDriverAgent is not running on the iPhone. Call iphone_connect to start it automatically."
             )
         started = self.start_wda(allow_build=allow_build)
         return started["status"]
 
     def ensure_session(self, auto_start: bool = True) -> str:
-        """Garante um sessionId valido (reaproveita o ativo sem reiniciar o app em primeiro plano)."""
+        """Ensure a valid WDA sessionId (reuses active sessions without relaunching the foreground app)."""
         if (
             self.session_id
             and self.target is not None
@@ -585,7 +616,7 @@ class WDAClient:
         )
         sid = data.get("sessionId") or (data.get("value") or {}).get("sessionId")
         if code >= 400 or not sid:
-            raise WDAError(f"Falha ao criar sessao WDA (HTTP {code}): {data}", status_code=code)
+            raise WDAError(f"Failed to create WDA session (HTTP {code}): {data}", status_code=code)
         self.session_id = str(sid)
         return self.session_id
 
@@ -599,7 +630,7 @@ class WDAClient:
         timeout: float = 25.0,
         auto_start: bool = True,
     ) -> Any:
-        """Executa uma chamada WDA com reconexao e recriacao automatica de sessao em caso de expiracao."""
+        """Execute a WDA HTTP call with automatic transport reconnect and session recovery."""
         if needs_session:
             sid = self.ensure_session(auto_start=auto_start)
             full_path = f"/session/{sid}{path}"
@@ -611,7 +642,6 @@ class WDAClient:
         try:
             code, data = self._raw_http(self.target, method, full_path, payload=payload, timeout=timeout)
         except Exception:
-            # Reconecta uma vez caso o socket USB/IP tenha mudado
             self.target = None
             if needs_session:
                 sid = self.ensure_session(auto_start=auto_start)
@@ -621,7 +651,6 @@ class WDAClient:
             assert self.target is not None
             code, data = self._raw_http(self.target, method, full_path, payload=payload, timeout=timeout)
 
-        # Recria sessao automaticamente se a sessao antiga expirou
         val = data.get("value") if isinstance(data, dict) else None
         err_kind = val.get("error") if isinstance(val, dict) else None
         if needs_session and (code == 404 or err_kind == "invalid session id"):
@@ -636,7 +665,7 @@ class WDAClient:
             )
             new_sid = d2.get("sessionId") or (d2.get("value") or {}).get("sessionId")
             if c2 >= 400 or not new_sid:
-                raise WDAError(f"Falha ao recriar sessao WDA (HTTP {c2}): {d2}", status_code=c2)
+                raise WDAError(f"Failed to recreate WDA session (HTTP {c2}): {d2}", status_code=c2)
             self.session_id = str(new_sid)
             code, data = self._raw_http(
                 self.target, method, f"/session/{self.session_id}{path}", payload=payload, timeout=timeout
@@ -648,12 +677,12 @@ class WDAClient:
             msg = (
                 val.get("message")
                 if isinstance(val, dict) and val.get("message")
-                else f"Erro WDA HTTP {code} em {method} {path}: {data}"
+                else f"WDA HTTP {code} error on {method} {path}: {data}"
             )
             raise WDAError(str(msg), status_code=code, wda_error=str(err_kind) if err_kind else None)
         return val
 
-    # --- Operacoes de alto nivel ---
+    # --- High-level operations ---
 
     def active_app_info(self) -> Dict[str, Any]:
         return self.request("GET", "/wda/activeAppInfo", needs_session=False) or {}
@@ -686,13 +715,13 @@ class WDAClient:
     def page_source(self) -> str:
         val = self.request("GET", "/source?format=xml", needs_session=False, timeout=25.0)
         if not isinstance(val, str):
-            raise WDAError(f"Resposta inesperada de /source: {type(val).__name__}")
+            raise WDAError(f"Unexpected /source response type: {type(val).__name__}")
         return val
 
     def screenshot_png_bytes(self) -> bytes:
         b64 = self.request("GET", "/screenshot", needs_session=False, timeout=20.0)
         if not isinstance(b64, str):
-            raise WDAError("WDA nao retornou screenshot em base64")
+            raise WDAError("WDA did not return a base64-encoded screenshot")
         return base64.b64decode(b64)
 
     def tap(self, x: float, y: float) -> None:
@@ -817,7 +846,7 @@ class WDAClient:
     def set_alert_text(self, text: str) -> None:
         self.request("POST", "/alert/text", {"value": text}, needs_session=True)
 
-    # --- Elementos nativos WDA (predicate string, class chain, xpath, accessibility id) ---
+    # --- Native WDA element locators ---
 
     def find_element(self, using: str, value: str) -> str:
         res = self.request("POST", "/element", {"using": using, "value": value}, needs_session=True)
@@ -825,7 +854,7 @@ class WDAClient:
             elem_id = res.get("ELEMENT") or res.get("element-6066-11e4-a52e-4f735466cecf")
             if elem_id:
                 return str(elem_id)
-        raise WDAError(f"Elemento nao encontrado ({using}={value!r})")
+        raise WDAError(f"Element not found ({using}={value!r})")
 
     def find_elements(self, using: str, value: str) -> List[str]:
         res = self.request("POST", "/elements", {"using": using, "value": value}, needs_session=True)
@@ -841,10 +870,10 @@ class WDAClient:
     def element_screenshot_png_bytes(self, element_id: str) -> bytes:
         b64 = self.request("GET", f"/element/{element_id}/screenshot", needs_session=True)
         if not isinstance(b64, str):
-            raise WDAError("WDA nao retornou screenshot do elemento em base64")
+            raise WDAError("WDA did not return a base64-encoded element screenshot")
         return base64.b64decode(b64)
 
-    # --- Gestos avancados ---
+    # --- Advanced gestures ---
 
     def pinch(self, scale: float, velocity: float = 1.0, element_id: Optional[str] = None) -> None:
         path = f"/wda/element/{element_id}/pinch" if element_id else "/wda/pinch"
@@ -880,7 +909,7 @@ class WDAClient:
     def perform_w3c_actions(self, actions: List[Dict[str, Any]]) -> None:
         self.request("POST", "/actions", {"actions": actions}, needs_session=True, timeout=30.0)
 
-    # --- Aparelho, orientacao, aparencia, Siri, GPS, acessibilidade, settings ---
+    # --- Device controls, orientation, appearance, Siri, GPS, accessibility, settings ---
 
     def get_orientation(self) -> str:
         return str(self.request("GET", "/orientation", needs_session=True) or "")
@@ -892,7 +921,7 @@ class WDAClient:
     def set_appearance(self, name: str) -> None:
         norm = name.strip().lower()
         if norm not in ("light", "dark"):
-            raise WDAError("appearance deve ser 'light' ou 'dark'")
+            raise WDAError("appearance must be 'light' or 'dark'")
         self.request("POST", "/wda/device/appearance", {"name": norm}, needs_session=False)
 
     def activate_siri(self, text: str) -> None:
@@ -942,6 +971,6 @@ class WDAClient:
     ) -> Any:
         norm_method = method.strip().upper()
         if norm_method not in ("GET", "POST", "DELETE", "OPTIONS"):
-            raise WDAError(f"Metodo HTTP invalido: {method!r}")
+            raise WDAError(f"Invalid HTTP method: {method!r}")
         norm_path = path if path.startswith("/") else f"/{path}"
         return self.request(norm_method, norm_path, payload=payload, needs_session=needs_session, timeout=timeout)

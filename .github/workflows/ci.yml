@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.11", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Install package and smoke-test CLI entrypoint
+        run: |
+          pip install --no-deps .
+          python3 - <<'PY'
+          import json, subprocess
+          req = (
+              json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}}) + "\n"
+              + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}) + "\n"
+          )
+          proc = subprocess.run(["iphone-mcp"], input=req, text=True, capture_output=True, check=True, timeout=10)
+          lines = [json.loads(l) for l in proc.stdout.strip().splitlines()]
+          assert len(lines) == 2 and len(lines[1]["result"]["tools"]) == 22
+          print("CLI smoke test passed: 22 MCP tools ready.")
+          PY

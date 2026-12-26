@@ -1,4 +1,4 @@
-"""Wrapper seguro para comandos `xcrun devicectl` no macOS (sem dependencias externas)."""
+"""Zero-dependency wrapper around macOS `xcrun devicectl` commands."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 
 class DeviceCtlError(RuntimeError):
-    """Erro ao executar xcrun devicectl."""
+    """Raised when an `xcrun devicectl` invocation fails."""
 
 
 def _run_devicectl_json(args: List[str], timeout: float = 25.0) -> Dict[str, Any]:
@@ -38,12 +38,12 @@ def _run_devicectl_json(args: List[str], timeout: float = 25.0) -> Dict[str, Any
                 (data.get("error") or {}).get("localizedDescription")
                 or proc.stderr.strip()
                 or proc.stdout.strip()
-                or f"devicectl falhou com codigo {proc.returncode}"
+                or f"devicectl failed with exit code {proc.returncode}"
             )
             raise DeviceCtlError(err)
         return data
     except subprocess.TimeoutExpired as exc:
-        raise DeviceCtlError(f"Timeout ({timeout}s) executando xcrun devicectl {' '.join(args)}") from exc
+        raise DeviceCtlError(f"Timed out ({timeout}s) running: xcrun devicectl {' '.join(args)}") from exc
     finally:
         try:
             os.unlink(tmp_path)
@@ -52,7 +52,7 @@ def _run_devicectl_json(args: List[str], timeout: float = 25.0) -> Dict[str, Any
 
 
 def list_devices(physical_only: bool = True) -> List[Dict[str, Any]]:
-    """Lista dispositivos Apple visiveis via CoreDevice."""
+    """List Apple devices visible to CoreDevice."""
     data = _run_devicectl_json(["list", "devices"], timeout=15.0)
     raw_devices = (data.get("result") or {}).get("devices") or []
     out: List[Dict[str, Any]] = []
@@ -84,7 +84,7 @@ def list_apps(
     query: Optional[str] = None,
     user_only: bool = True,
 ) -> List[Dict[str, Any]]:
-    """Lista aplicativos instalados no dispositivo iOS via xcrun devicectl."""
+    """List apps installed on the iOS device via `xcrun devicectl`."""
     data = _run_devicectl_json(
         ["device", "info", "apps", "--include-removable-apps", "--include-default-apps", "--device", udid],
         timeout=25.0,
@@ -119,24 +119,20 @@ def list_apps(
 
 
 def resolve_bundle_id(udid: str, app_query: str) -> Optional[Dict[str, Any]]:
-    """Resolve um nome amigavel (ex.: 'WhatsApp', 'Safari', 'Ajustes') para bundle_id."""
+    """Resolve a friendly app name (e.g. 'WhatsApp', 'Safari', 'Settings') to its bundle_id."""
     q = app_query.strip().lower()
     if not q:
         return None
     apps = list_apps(udid, query=None, user_only=False)
-    # 1. Exact bundle_id match
     for app in apps:
         if app["bundle_id"].lower() == q:
             return app
-    # 2. Exact display name match
     for app in apps:
         if app["name"].lower() == q:
             return app
-    # 3. Prefix match on display name
     for app in apps:
         if app["name"].lower().startswith(q):
             return app
-    # 4. Substring match on display name or bundle_id
     for app in apps:
         if q in app["name"].lower() or q in app["bundle_id"].lower():
             return app
@@ -144,9 +140,9 @@ def resolve_bundle_id(udid: str, app_query: str) -> Optional[Dict[str, Any]]:
 
 
 def uninstall_app(udid: str, bundle_id: str) -> Dict[str, Any]:
-    """Desinstala um app do dispositivo pelo bundleIdentifier."""
+    """Uninstall an app from the device by bundleIdentifier."""
     if not bundle_id or "." not in bundle_id:
-        raise DeviceCtlError(f"bundle_id invalido: {bundle_id!r}")
+        raise DeviceCtlError(f"Invalid bundle_id: {bundle_id!r}")
     data = _run_devicectl_json(
         ["device", "uninstall", "app", "--device", udid, bundle_id],
         timeout=30.0,
@@ -155,10 +151,10 @@ def uninstall_app(udid: str, bundle_id: str) -> Dict[str, Any]:
 
 
 def install_app(udid: str, app_path: str) -> Dict[str, Any]:
-    """Instala um bundle .app ou .ipa no dispositivo via xcrun devicectl."""
+    """Install a `.app` or `.ipa` bundle onto the device via `xcrun devicectl`."""
     expanded = os.path.abspath(os.path.expanduser(app_path))
     if not os.path.exists(expanded):
-        raise DeviceCtlError(f"Arquivo/bundle nao encontrado: {expanded}")
+        raise DeviceCtlError(f"Bundle/file not found: {expanded}")
     data = _run_devicectl_json(
         ["device", "install", "app", "--device", udid, expanded],
         timeout=120.0,
@@ -174,13 +170,13 @@ def copy_files(
     domain_type: str = "appDataContainer",
     domain_identifier: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Copia arquivos de ('from') ou para ('to') um dominio/container do iPhone via xcrun devicectl."""
+    """Copy files from ('from') or to ('to') an iOS app container via `xcrun devicectl`."""
     d = direction.strip().lower()
     if d not in ("from", "to"):
-        raise DeviceCtlError(f"direction invalida: {direction!r} (use 'from' ou 'to')")
+        raise DeviceCtlError(f"Invalid direction: {direction!r} (expected 'from' or 'to')")
     valid_domains = {"temporary", "appDataContainer", "appGroupDataContainer", "systemCrashLogs"}
     if domain_type not in valid_domains:
-        raise DeviceCtlError(f"domain_type invalido: {domain_type!r} (validos: {sorted(valid_domains)})")
+        raise DeviceCtlError(f"Invalid domain_type: {domain_type!r} (valid: {sorted(valid_domains)})")
 
     src = os.path.abspath(os.path.expanduser(source)) if d == "to" else source
     dst = os.path.abspath(os.path.expanduser(destination)) if d == "from" else destination
@@ -218,7 +214,7 @@ def copy_files(
 
 
 def list_processes(udid: str, query: Optional[str] = None, limit: int = 80) -> List[Dict[str, Any]]:
-    """Lista processos em execucao no dispositivo via xcrun devicectl."""
+    """List running processes on the device via `xcrun devicectl`."""
     args = ["device", "info", "processes", "--device", udid]
     if query and query.strip():
         args.extend(["--search", query.strip()])
@@ -236,7 +232,7 @@ def list_processes(udid: str, query: Optional[str] = None, limit: int = 80) -> L
 
 
 def terminate_process(udid: str, pid: int, force_kill: bool = False) -> Dict[str, Any]:
-    """Encerra um processo especifico no iPhone pelo PID."""
+    """Terminate a running process on the iPhone by PID."""
     args = ["device", "process", "terminate", "--device", udid, "--pid", str(int(pid))]
     if force_kill:
         args.append("--kill")
@@ -245,9 +241,9 @@ def terminate_process(udid: str, pid: int, force_kill: bool = False) -> Dict[str
 
 
 def reboot_device(udid: str, style: str = "full") -> Dict[str, Any]:
-    """Reinicia o dispositivo iOS ('full' ou 'userspace')."""
+    """Reboot the iOS device ('full' or 'userspace')."""
     if style not in ("full", "userspace"):
-        raise DeviceCtlError(f"style invalido: {style!r} (use 'full' ou 'userspace')")
+        raise DeviceCtlError(f"Invalid reboot style: {style!r} (expected 'full' or 'userspace')")
     data = _run_devicectl_json(["device", "reboot", "--device", udid, "--style", style], timeout=30.0)
     return {"reboot_requested": True, "style": style, "result": data.get("result") or {}}
 
@@ -280,14 +276,14 @@ def record_screen_fixed(
     duration_seconds: float,
     codec: str = "h264",
 ) -> Dict[str, Any]:
-    """Grava a tela do iPhone por uma duracao fixa em .mp4 via xcrun devicectl."""
+    """Record the iPhone screen for a fixed duration into an `.mp4` file via `xcrun devicectl`."""
     dst = os.path.abspath(os.path.expanduser(destination))
     if not dst.lower().endswith(".mp4"):
         dst += ".mp4"
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     dur = max(1.0, min(300.0, float(duration_seconds)))
     if codec not in ("h264", "hevc"):
-        raise DeviceCtlError(f"codec invalido: {codec!r} (use 'h264' ou 'hevc')")
+        raise DeviceCtlError(f"Invalid codec: {codec!r} (expected 'h264' or 'hevc')")
 
     cmd = [
         "xcrun",
@@ -313,7 +309,7 @@ def record_screen_fixed(
         check=False,
     )
     if proc.returncode != 0 or not os.path.exists(dst):
-        raise DeviceCtlError(proc.stderr.strip() or proc.stdout.strip() or f"Falha na gravacao (codigo {proc.returncode})")
+        raise DeviceCtlError(proc.stderr.strip() or proc.stdout.strip() or f"Recording failed (exit code {proc.returncode})")
     return {
         "ok": True,
         "path": dst,
@@ -323,14 +319,16 @@ def record_screen_fixed(
     }
 
 
-def start_screen_recording(udid: str, destination: str, codec: str = "h264", log_path: Optional[str] = None) -> Dict[str, Any]:
-    """Inicia gravacao continua da tela em background; encerre com stop_screen_recording()."""
+def start_screen_recording(
+    udid: str, destination: str, codec: str = "h264", log_path: Optional[str] = None
+) -> Dict[str, Any]:
+    """Start continuous screen recording in the background; stop via `stop_screen_recording()`."""
     dst = os.path.abspath(os.path.expanduser(destination))
     if not dst.lower().endswith(".mp4"):
         dst += ".mp4"
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     if codec not in ("h264", "hevc"):
-        raise DeviceCtlError(f"codec invalido: {codec!r} (use 'h264' ou 'hevc')")
+        raise DeviceCtlError(f"Invalid codec: {codec!r} (expected 'h264' or 'hevc')")
 
     cmd = [
         "xcrun",
@@ -364,18 +362,18 @@ def start_screen_recording(udid: str, destination: str, codec: str = "h264", log
         detail = ""
         if log_path and os.path.exists(log_path):
             detail = open(log_path, "r", encoding="utf-8", errors="replace").read().strip()
-        raise DeviceCtlError(f"devicectl screen-record falhou ao iniciar (codigo {proc.returncode}): {detail}")
+        raise DeviceCtlError(f"devicectl screen-record exited prematurely (code {proc.returncode}): {detail}")
 
     return {"recording": True, "pid": proc.pid, "path": dst, "codec": codec}
 
 
 def stop_screen_recording(pid: int, destination: str) -> Dict[str, Any]:
-    """Envia SIGINT para finalizar a gravacao e aguarda o .mp4 fechar corretamente."""
+    """Send SIGINT to finalize the recording cleanly and wait for the `.mp4` container to close."""
     if not _pid_is_devicectl_record(pid):
         exists = bool(destination and os.path.exists(destination))
         return {
             "stopped": False,
-            "note": "Nenhuma gravacao ativa encontrada para o PID registrado.",
+            "note": "No active screen recording found for the stored PID.",
             "path": destination if exists else None,
             "bytes": os.path.getsize(destination) if exists else 0,
         }
@@ -383,7 +381,7 @@ def stop_screen_recording(pid: int, destination: str) -> Dict[str, Any]:
     try:
         os.kill(pid, signal.SIGINT)
     except OSError as exc:
-        raise DeviceCtlError(f"Nao foi possivel interromper gravacao PID {pid}: {exc}") from exc
+        raise DeviceCtlError(f"Could not stop recording PID {pid}: {exc}") from exc
 
     deadline = time.time() + 15.0
     while time.time() < deadline:

@@ -1,4 +1,4 @@
-"""Testes unitarios e de protocolo para o servidor iphone-mcp."""
+"""Unit and JSON-RPC protocol tests for iphone-mcp."""
 
 from __future__ import annotations
 
@@ -8,13 +8,15 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from src.server import IPhoneMCPServer, TOOLS, dispatch_rpc_message  # noqa: E402
-from src.ui_tree import find_elements_by_text, format_ui_tree_compact, parse_ui_tree  # noqa: E402
+from iphone_mcp.server import IPhoneMCPServer, TOOLS, dispatch_rpc_message  # noqa: E402
+from iphone_mcp.ui_tree import find_elements_by_text, format_ui_tree_compact, parse_ui_tree  # noqa: E402
+from iphone_mcp.wda_client import WDAClient, _format_udid_if_needed  # noqa: E402
 
 SAMPLE_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <AppiumAUT>
@@ -22,11 +24,11 @@ SAMPLE_XML = """<?xml version="1.0" encoding="UTF-8"?>
     <XCUIElementTypeWindow enabled="true" visible="true" x="0" y="0" width="402" height="874">
       <XCUIElementTypeOther name="SafariWindow?View=Narrow&amp;UUID=123" enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874">
         <XCUIElementTypeWebView name="WebView" enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874"/>
-        <XCUIElementTypeButton name="Voltar" label="Voltar" enabled="true" visible="true" accessible="true" x="16" y="62" width="44" height="44"/>
-        <XCUIElementTypeStaticText name="titulo" label="Detalhes da operação" enabled="true" visible="true" accessible="true" x="96" y="72" width="210" height="24"/>
-        <XCUIElementTypeTextField name="Endereço" label="Endereço" value="google.com" enabled="true" visible="true" accessible="true" x="24" y="768" width="354" height="44"/>
-        <XCUIElementTypeButton name="Oculto" label="Oculto" enabled="true" visible="false" accessible="true" x="10" y="10" width="40" height="40"/>
-        <XCUIElementTypeButton name="ForaTela" label="ForaTela" enabled="true" visible="true" accessible="true" x="500" y="10" width="40" height="40"/>
+        <XCUIElementTypeButton name="Back" label="Back" enabled="true" visible="true" accessible="true" x="16" y="62" width="44" height="44"/>
+        <XCUIElementTypeStaticText name="title" label="Order Summary" enabled="true" visible="true" accessible="true" x="96" y="72" width="210" height="24"/>
+        <XCUIElementTypeTextField name="Address" label="Address" value="example.com" enabled="true" visible="true" accessible="true" x="24" y="768" width="354" height="44"/>
+        <XCUIElementTypeButton name="HiddenBtn" label="HiddenBtn" enabled="true" visible="false" accessible="true" x="10" y="10" width="40" height="40"/>
+        <XCUIElementTypeButton name="OffscreenBtn" label="OffscreenBtn" enabled="true" visible="true" accessible="true" x="500" y="10" width="40" height="40"/>
       </XCUIElementTypeOther>
     </XCUIElementTypeWindow>
   </XCUIElementTypeApplication>
@@ -83,13 +85,12 @@ class FakeWDAClient:
         self.calls.append(("open_url", url, bundle_id))
 
     def get_pasteboard(self) -> str:
-        return "conteudo-teste"
+        return "clipboard-sample"
 
     def set_pasteboard(self, text: str) -> None:
         self.calls.append(("set_pasteboard", text))
 
     def screenshot_png_bytes(self) -> bytes:
-        # 1x1 PNG valido
         return base64.b64decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
         )
@@ -159,21 +160,31 @@ class UITreeTests(unittest.TestCase):
         self.assertEqual(parsed["bundle_id"], "com.apple.mobilesafari")
         self.assertEqual(parsed["screen"], {"width": 402, "height": 874})
         labels = [el.get("label") for el in parsed["elements"]]
-        self.assertEqual(labels, ["Voltar", "Detalhes da operação", "Endereço"])
-        # Centro do botao Voltar: x=16, w=44 -> 38; y=62, h=44 -> 84
+        self.assertEqual(labels, ["Back", "Order Summary", "Address"])
+        # Center of Back button: x=16, w=44 -> 38; y=62, h=44 -> 84
         self.assertEqual((parsed["elements"][0]["cx"], parsed["elements"][0]["cy"]), (38, 84))
 
     def test_compact_format_contains_tap_coords(self) -> None:
         text = format_ui_tree_compact(parse_ui_tree(SAMPLE_XML))
         self.assertIn("App: com.apple.mobilesafari", text)
+        self.assertIn("Screen: 402x874 pt", text)
         self.assertIn("tap=(38,84)", text)
-        self.assertIn("Detalhes da operação", text)
+        self.assertIn("Order Summary", text)
 
     def test_find_elements_by_text_prioritizes_exact_and_interactive(self) -> None:
-        hits = find_elements_by_text(SAMPLE_XML, "voltar")
+        hits = find_elements_by_text(SAMPLE_XML, "back")
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["type"], "Button")
         self.assertEqual((hits[0]["cx"], hits[0]["cy"]), (38, 84))
+
+    def test_udid_auto_format_and_detection(self) -> None:
+        self.assertEqual(_format_udid_if_needed("000011112222333344445555"), "00001111-2222333344445555")
+        client = WDAClient(udid="")
+        with patch(
+            "iphone_mcp.wda_client.usbmux_list_devices",
+            return_value=[{"device_id": 7, "connection_type": "USB", "serial": "000011112222333344445555"}],
+        ):
+            self.assertEqual(client.resolve_udid(), "00001111-2222333344445555")
 
 
 class MCPProtocolTests(unittest.TestCase):
@@ -187,11 +198,12 @@ class MCPProtocolTests(unittest.TestCase):
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
         )
         self.assertEqual(init["result"]["protocolVersion"], "2024-11-05")
-        self.assertEqual(init["result"]["serverInfo"]["name"], "iphone-control")
+        self.assertEqual(init["result"]["serverInfo"]["name"], "iphone-mcp")
 
         listed = dispatch_rpc_message(self.server, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         names = [t["name"] for t in listed["result"]["tools"]]
         self.assertEqual(len(names), len(TOOLS))
+        self.assertEqual(len(names), 22)
         self.assertIn("iphone_ui_tree", names)
         self.assertIn("iphone_tap", names)
         self.assertIn("iphone_airdrop_to_mac", names)
@@ -199,7 +211,7 @@ class MCPProtocolTests(unittest.TestCase):
     def test_tap_by_text_resolves_center(self) -> None:
         resp = dispatch_rpc_message(
             self.server,
-            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "iphone_tap", "arguments": {"text": "Voltar"}}},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "iphone_tap", "arguments": {"text": "Back"}}},
         )
         self.assertFalse(resp["result"]["isError"])
         self.assertEqual(self.fake.calls, [("tap", 38.0, 84.0)])
@@ -222,12 +234,12 @@ class MCPProtocolTests(unittest.TestCase):
                 "jsonrpc": "2.0",
                 "id": 5,
                 "method": "tools/call",
-                "params": {"name": "iphone_type", "arguments": {"text": "ola", "submit": True, "clear_first": True}},
+                "params": {"name": "iphone_type", "arguments": {"text": "hello", "submit": True, "clear_first": True}},
             },
         )
         self.assertFalse(r_type["result"]["isError"])
         self.assertIn(("clear",), self.fake.calls)
-        self.assertIn(("type_keys", "ola\n"), self.fake.calls)
+        self.assertIn(("type_keys", "hello\n"), self.fake.calls)
 
         r_shot = dispatch_rpc_message(
             self.server,
@@ -237,7 +249,7 @@ class MCPProtocolTests(unittest.TestCase):
         types = [c["type"] for c in r_shot["result"]["content"]]
         self.assertEqual(types, ["text", "image"])
 
-    def test_stdio_entrypoint_smoke(self) -> None:
+    def test_stdio_module_entrypoint_smoke(self) -> None:
         req = (
             json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
             + "\n"
@@ -245,7 +257,8 @@ class MCPProtocolTests(unittest.TestCase):
             + "\n"
         )
         proc = subprocess.run(
-            ["/usr/bin/python3", "-B", "-OO", os.path.join(ROOT, "iphone_mcp.py")],
+            [sys.executable, "-B", "-m", "iphone_mcp"],
+            cwd=ROOT,
             input=req,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -260,14 +273,12 @@ class MCPProtocolTests(unittest.TestCase):
         self.assertEqual(len(lines[1]["result"]["tools"]), 22)
 
     def test_wait_gesture_device_dev_alert_type_and_raw(self) -> None:
-        # iphone_wait present
         r_wait = dispatch_rpc_message(
             self.server,
-            {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "iphone_wait", "arguments": {"text": "Voltar", "timeout_seconds": 2}}},
+            {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "iphone_wait", "arguments": {"text": "Back", "timeout_seconds": 2}}},
         )
         self.assertFalse(r_wait["result"]["isError"])
 
-        # iphone_alert type
         r_alert = dispatch_rpc_message(
             self.server,
             {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "iphone_alert", "arguments": {"action": "type", "text": "1234"}}},
@@ -275,7 +286,6 @@ class MCPProtocolTests(unittest.TestCase):
         self.assertFalse(r_alert["result"]["isError"])
         self.assertIn(("set_alert_text", "1234"), self.fake.calls)
 
-        # iphone_gesture pinch + picker_select + scroll_to + w3c_actions
         r_pinch = dispatch_rpc_message(
             self.server,
             {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "iphone_gesture", "arguments": {"action": "pinch", "scale": 2.0}}},
@@ -291,12 +301,11 @@ class MCPProtocolTests(unittest.TestCase):
 
         r_scroll = dispatch_rpc_message(
             self.server,
-            {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "iphone_gesture", "arguments": {"action": "scroll_to", "text": "Voltar", "tap_when_found": True}}},
+            {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "iphone_gesture", "arguments": {"action": "scroll_to", "text": "Back", "tap_when_found": True}}},
         )
         self.assertFalse(r_scroll["result"]["isError"])
         self.assertIn(("tap", 38.0, 84.0), self.fake.calls)
 
-        # iphone_device appearance + location + audit
         r_dev_app = dispatch_rpc_message(
             self.server,
             {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "iphone_device", "arguments": {"action": "appearance", "mode": "dark"}}},
@@ -306,12 +315,11 @@ class MCPProtocolTests(unittest.TestCase):
 
         r_loc = dispatch_rpc_message(
             self.server,
-            {"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "iphone_device", "arguments": {"action": "set_simulated_location", "latitude": -22.95, "longitude": -46.54}}},
+            {"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "iphone_device", "arguments": {"action": "set_simulated_location", "latitude": 37.7749, "longitude": -122.4194}}},
         )
         self.assertFalse(r_loc["result"]["isError"])
-        self.assertIn(("set_simulated_location", -22.95, -46.54), self.fake.calls)
+        self.assertIn(("set_simulated_location", 37.7749, -122.4194), self.fake.calls)
 
-        # iphone_dev reset_app_auth friendly name -> official XCUIProtectedResource int
         r_auth = dispatch_rpc_message(
             self.server,
             {"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "iphone_dev", "arguments": {"action": "reset_app_auth", "resource": "location"}}},
@@ -319,7 +327,6 @@ class MCPProtocolTests(unittest.TestCase):
         self.assertFalse(r_auth["result"]["isError"])
         self.assertIn(("reset_app_auth", -0x40000002), self.fake.calls)
 
-        # iphone_wda_raw
         r_raw = dispatch_rpc_message(
             self.server,
             {"jsonrpc": "2.0", "id": 18, "method": "tools/call", "params": {"name": "iphone_wda_raw", "arguments": {"method": "GET", "path": "/wda/pressableButtons", "needs_session": False}}},

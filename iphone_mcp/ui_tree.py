@@ -1,4 +1,4 @@
-"""Parser compacto da arvore XML do WebDriverAgent para consumo eficiente por agentes de IA."""
+"""Compact WebDriverAgent XML accessibility-tree parser optimized for AI agent token efficiency."""
 
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ def parse_ui_tree(
     max_elements: int = 120,
     screen_size: Optional[Tuple[int, int]] = None,
 ) -> Dict[str, Any]:
-    """Converte o XML bruto do WDA em uma lista limpa e acionavel de elementos com centros (cx, cy)."""
+    """Parse raw WebDriverAgent XML into a clean, actionable list of elements with tap centers (cx, cy)."""
     root = ET.fromstring(xml_source)
     app_bundle = ""
     app_name = ""
@@ -109,7 +109,7 @@ def parse_ui_tree(
         if w <= 0 or h <= 0:
             continue
 
-        # Ignora elementos completamente fora da tela quando a dimensao e conhecida
+        # Skip elements completely outside the visible screen bounds
         if not include_hidden and root_w > 0 and root_h > 0:
             if x + w <= 0 or y + h <= 0 or x >= root_w or y >= root_h:
                 continue
@@ -144,7 +144,7 @@ def parse_ui_tree(
         if root_h > 0:
             cy = max(1, min(root_h - 1, cy))
 
-        # Evita duplicatas exatas na mesma caixa e texto (comum em wrappers SwiftUI/UIKit)
+        # Deduplicate identical SwiftUI/UIKit wrapper nodes sharing the same box and text
         sig = (elem_type, label, name, value, x, y, w, h)
         if sig in seen_signatures:
             continue
@@ -181,7 +181,7 @@ def parse_ui_tree(
 
 
 def format_ui_tree_compact(parsed: Dict[str, Any]) -> str:
-    """Formata a arvore parseada em texto ultra-enxuto com coordenadas prontas para toque."""
+    """Format a parsed UI tree into ultra-compact text with ready-to-tap coordinates."""
     scr = parsed.get("screen") or {}
     header_parts = []
     if parsed.get("bundle_id"):
@@ -189,8 +189,8 @@ def format_ui_tree_compact(parsed: Dict[str, Any]) -> str:
     elif parsed.get("app_name"):
         header_parts.append(f"App: {parsed['app_name']}")
     if scr.get("width") and scr.get("height"):
-        header_parts.append(f"Tela: {scr['width']}x{scr['height']} pt")
-    header_parts.append(f"Elementos: {parsed.get('count', 0)} (de {parsed.get('total_xml_nodes', 0)} nos)")
+        header_parts.append(f"Screen: {scr['width']}x{scr['height']} pt")
+    header_parts.append(f"Elements: {parsed.get('count', 0)} (from {parsed.get('total_xml_nodes', 0)} XML nodes)")
 
     lines = [" | ".join(header_parts)]
     for el in parsed.get("elements") or []:
@@ -218,7 +218,7 @@ def find_elements_by_text(
     include_hidden: bool = False,
     screen_size: Optional[Tuple[int, int]] = None,
 ) -> List[Dict[str, Any]]:
-    """Encontra elementos por texto (label, name ou value), priorizando correspondencia exata e interativos."""
+    """Find UI elements matching label, name, or value, prioritizing exact matches and interactive controls."""
     parsed = parse_ui_tree(
         xml_source,
         include_hidden=include_hidden,

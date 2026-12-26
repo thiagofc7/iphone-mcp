@@ -1,4 +1,4 @@
-"""Servidor MCP (stdio JSON-RPC 2.0) para controle direto de iPhone fisico via WDA + devicectl."""
+"""Stdio JSON-RPC 2.0 MCP server for controlling a physical iPhone directly via WDA + xcrun devicectl."""
 
 from __future__ import annotations
 
@@ -51,15 +51,15 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_status",
         "description": (
-            "Inspeciona o estado do iPhone conectado (USB/CoreDevice), se o WebDriverAgent (WDA) esta ativo, "
-            "app em primeiro plano, tamanho da tela, bloqueio e bateria. Nao inicia o WDA salvo se auto_start=true."
+            "Inspect connected physical iPhones (USB usbmuxd / CoreDevice), WebDriverAgent (WDA) state, "
+            "foreground app, logical screen size, lock state, and battery. Does not start WDA unless auto_start=true."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "auto_start": {
                     "type": "boolean",
-                    "description": "Se true, inicia o WDA automaticamente caso nao esteja rodando (padrao: false).",
+                    "description": "If true, automatically starts WDA if it is not running (default: false).",
                 }
             },
         },
@@ -67,19 +67,19 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_connect",
         "description": (
-            "Conecta ao WebDriverAgent (USB usbmuxd ou Wi-Fi LAN) e, se o WDA ainda nao estiver rodando, "
-            "inicia automaticamente via xcodebuild (sem precisar do servidor Appium)."
+            "Connect to WebDriverAgent over direct USB (usbmuxd) or Wi-Fi LAN, launching WebDriverAgentRunner "
+            "via xcodebuild automatically if not already running (no Appium server required)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "timeout_seconds": {
                     "type": "number",
-                    "description": "Tempo maximo de espera pelo WDA em segundos (padrao: 40).",
+                    "description": "Maximum seconds to wait for WDA readiness (default: 40).",
                 },
                 "allow_build": {
                     "type": "boolean",
-                    "description": "Permite recompilar o WDA se o DerivedData foi limpo (padrao: true).",
+                    "description": "Allow rebuilding WDA from source if DerivedData was cleared (default: true).",
                 },
             },
         },
@@ -87,15 +87,15 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_disconnect",
         "description": (
-            "Encerra o processo xcodebuild do WDA iniciado por este MCP (nunca mata processos externos) "
-            "e opcionalmente remove a sessao ativa."
+            "Stop the xcodebuild WDA runner spawned by iphone-mcp (never kills external processes) "
+            "and optionally delete the active WDA session."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "delete_session": {
                     "type": "boolean",
-                    "description": "Remove a sessao WDA antes de encerrar (padrao: true).",
+                    "description": "Delete the active WDA session before stopping (default: true).",
                 }
             },
         },
@@ -103,37 +103,37 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_ui_tree",
         "description": (
-            "Le a arvore de interface (acessibilidade/UI) da tela atual do iPhone com coordenadas de toque (cx, cy). "
-            "Prefira esta ferramenta em vez de screenshots repetidos por ser muito mais rapida e economica em tokens."
+            "Read the current iPhone screen accessibility/UI tree with ready-to-tap logical coordinates (cx, cy). "
+            "Prefer this over repeated screenshots: it is significantly faster and far more token-efficient."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "Filtra elementos cujo label, name, value ou tipo contenham este texto.",
+                    "description": "Filter elements whose label, name, value, or type contains this substring.",
                 },
                 "types": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Filtra por tipos XCUI (ex.: ['Button', 'StaticText', 'TextField']).",
+                    "description": "Filter by XCUI element types (e.g. ['Button', 'StaticText', 'TextField']).",
                 },
                 "include_hidden": {
                     "type": "boolean",
-                    "description": "Inclui elementos fora da tela ou com visible=false (padrao: false).",
+                    "description": "Include off-screen or visible=false elements (default: false).",
                 },
                 "include_all": {
                     "type": "boolean",
-                    "description": "Inclui containers/nos vazios sem texto (padrao: false).",
+                    "description": "Include empty layout containers without text (default: false).",
                 },
                 "max_elements": {
                     "type": "integer",
-                    "description": "Limite maximo de elementos retornados (padrao: 120).",
+                    "description": "Maximum number of elements to return (default: 120).",
                 },
                 "format": {
                     "type": "string",
                     "enum": ["compact", "json", "xml"],
-                    "description": "Formato de retorno: compact (padrao), json ou xml bruto.",
+                    "description": "Output format: compact (default), json, or raw xml.",
                 },
             },
         },
@@ -141,23 +141,23 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_screenshot",
         "description": (
-            "Captura um print da tela atual do iPhone e devolve a imagem diretamente (JPEG redimensionado por padrao "
-            "para leitura rapida, ou PNG em resolucao total se full_resolution=true)."
+            "Capture the current iPhone screen and return the image directly (resized JPEG by default for fast "
+            "multimodal token usage, or full-resolution native PNG when full_resolution=true)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "max_dimension": {
                     "type": "integer",
-                    "description": "Maior dimensao em pixels ao compactar em JPEG (padrao: 800). Ignorado se full_resolution=true.",
+                    "description": "Max pixel dimension when compressing to JPEG (default: 800). Ignored if full_resolution=true.",
                 },
                 "full_resolution": {
                     "type": "boolean",
-                    "description": "Retorna PNG em resolucao nativa sem compressao (padrao: false).",
+                    "description": "Return native full-resolution PNG without compression (default: false).",
                 },
                 "save_path": {
                     "type": "string",
-                    "description": "Caminho absoluto opcional no Mac para salvar a captura em disco.",
+                    "description": "Optional local file path on macOS to also save the screenshot to disk.",
                 },
             },
         },
@@ -165,33 +165,33 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_tap",
         "description": (
-            "Toca na tela do iPhone por coordenadas (x, y) em pontos logicos OU localizando automaticamente um elemento por text. "
-            "Suporta toque duplo (double_tap) e toque longo (hold_seconds)."
+            "Tap the iPhone screen by logical point coordinates (x, y) OR automatically by matching visible element text. "
+            "Supports double_tap and long press (hold_seconds)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "x": {"type": "number", "description": "Coordenada X em pontos logicos (ex.: 200)."},
-                "y": {"type": "number", "description": "Coordenada Y em pontos logicos (ex.: 420)."},
+                "x": {"type": "number", "description": "Logical X coordinate in points (e.g. 200)."},
+                "y": {"type": "number", "description": "Logical Y coordinate in points (e.g. 420)."},
                 "text": {
                     "type": "string",
-                    "description": "Alternativa a x/y: busca elemento visivel com este texto em label/name/value e toca no centro dele.",
+                    "description": "Alternative to x/y: find visible element matching this label/name/value and tap its center.",
                 },
                 "exact": {
                     "type": "boolean",
-                    "description": "Quando usar text, exige correspondencia exata (padrao: false).",
+                    "description": "Require exact text match when using text (default: false).",
                 },
                 "index": {
                     "type": "integer",
-                    "description": "Qual ocorrencia tocar quando houver varios elementos com text (padrao: 0).",
+                    "description": "Zero-based match index when multiple elements match text (default: 0).",
                 },
                 "double_tap": {
                     "type": "boolean",
-                    "description": "Executa toque duplo no alvo (padrao: false).",
+                    "description": "Perform a double tap at the target (default: false).",
                 },
                 "hold_seconds": {
                     "type": "number",
-                    "description": "Se definido (> 0), segura o toque por esta duracao em segundos (long press).",
+                    "description": "If > 0, perform a touch-and-hold (long press) for this duration in seconds.",
                 },
             },
         },
@@ -199,8 +199,8 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_swipe",
         "description": (
-            "Desliza/rola a tela do iPhone por direcao ('up' rola o conteudo para baixo, 'down' rola para cima, "
-            "'left', 'right') OU por coordenadas explicitas (from_x, from_y, to_x, to_y)."
+            "Swipe or scroll the iPhone screen by direction ('up' scrolls content down, 'down' scrolls up, "
+            "'left', 'right') OR by explicit coordinates (from_x, from_y, to_x, to_y)."
         ),
         "inputSchema": {
             "type": "object",
@@ -208,20 +208,20 @@ TOOLS: List[Dict[str, Any]] = [
                 "direction": {
                     "type": "string",
                     "enum": ["up", "down", "left", "right"],
-                    "description": "Direcao do gesto do dedo ('up' = arrasta de baixo para cima para rolar a pagina).",
+                    "description": "Finger drag direction ('up' drags bottom-to-top to scroll content down).",
                 },
                 "distance": {
                     "type": "string",
                     "enum": ["short", "medium", "long"],
-                    "description": "Amplitude do gesto quando usar direction (padrao: medium).",
+                    "description": "Swipe amplitude when using direction (default: medium).",
                 },
-                "from_x": {"type": "number", "description": "X inicial (modo coordenadas explicitas)."},
-                "from_y": {"type": "number", "description": "Y inicial (modo coordenadas explicitas)."},
-                "to_x": {"type": "number", "description": "X final (modo coordenadas explicitas)."},
-                "to_y": {"type": "number", "description": "Y final (modo coordenadas explicitas)."},
+                "from_x": {"type": "number", "description": "Start X coordinate (explicit mode)."},
+                "from_y": {"type": "number", "description": "Start Y coordinate (explicit mode)."},
+                "to_x": {"type": "number", "description": "End X coordinate (explicit mode)."},
+                "to_y": {"type": "number", "description": "End Y coordinate (explicit mode)."},
                 "duration": {
                     "type": "number",
-                    "description": "Duracao do gesto em segundos (padrao: 0.35).",
+                    "description": "Swipe duration in seconds (default: 0.35).",
                 },
             },
         },
@@ -229,28 +229,28 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_type",
         "description": (
-            "Digita texto no campo focado do iPhone (opcionalmente tocando antes num campo localizado por target_text). "
-            "Suporta limpar campo antes, enviar Enter (submit) e recolher teclado."
+            "Type text into the focused iOS input field (optionally tapping an element matched by target_text first). "
+            "Supports clearing the field, pressing Enter/Return (submit), and dismissing the keyboard."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "text": {"type": "string", "description": "Texto a digitar."},
+                "text": {"type": "string", "description": "Text to type."},
                 "target_text": {
                     "type": "string",
-                    "description": "Opcional: toca no elemento que contem este texto antes de digitar.",
+                    "description": "Optional: tap the visible element containing this text before typing.",
                 },
                 "clear_first": {
                     "type": "boolean",
-                    "description": "Limpa o campo focado antes de digitar (padrao: false).",
+                    "description": "Clear the active input field before typing (default: false).",
                 },
                 "submit": {
                     "type": "boolean",
-                    "description": "Envia tecla Enter/Return ao final (padrao: false).",
+                    "description": "Append Return/Enter key after typing (default: false).",
                 },
                 "dismiss_keyboard": {
                     "type": "boolean",
-                    "description": "Fecha o teclado apos digitar (padrao: false).",
+                    "description": "Dismiss the on-screen keyboard after typing (default: false).",
                 },
             },
             "required": ["text"],
@@ -258,18 +258,18 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "iphone_press_button",
-        "description": "Aciona botoes/comandos de sistema no iPhone: home, volumeUp, volumeDown, lock, unlock ou dismiss_keyboard.",
+        "description": "Trigger hardware or system actions on the iPhone: home, volumeUp, volumeDown, lock, unlock, or dismiss_keyboard.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "button": {
                     "type": "string",
                     "enum": ["home", "volumeUp", "volumeDown", "lock", "unlock", "dismiss_keyboard"],
-                    "description": "Botao ou acao de sistema a executar.",
+                    "description": "Hardware button or system action to trigger.",
                 },
                 "duration": {
                     "type": "number",
-                    "description": "Duracao opcional em segundos (para volumeUp/volumeDown).",
+                    "description": "Optional press duration in seconds (for volumeUp/volumeDown).",
                 },
             },
             "required": ["button"],
@@ -278,18 +278,18 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_open_app",
         "description": (
-            "Abre, traz para primeiro plano ou encerra um app no iPhone usando bundle_id (ex.: 'com.apple.mobilesafari') "
-            "ou nome amigavel (ex.: 'WhatsApp', 'Safari', 'Ajustes'). Por padrao usa activate (preserva estado sem reiniciar)."
+            "Open, foreground, relaunch, or terminate an iOS app by bundle_id (e.g. 'com.apple.mobilesafari') "
+            "or friendly app_name (e.g. 'WhatsApp', 'Safari', 'Settings'). Defaults to activate (preserves state)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "bundle_id": {"type": "string", "description": "Bundle ID do app (ex.: com.apple.mobilesafari)."},
-                "app_name": {"type": "string", "description": "Nome amigavel do app para resolver o bundle_id automaticamente."},
+                "bundle_id": {"type": "string", "description": "iOS app Bundle ID (e.g. com.apple.mobilesafari)."},
+                "app_name": {"type": "string", "description": "Friendly app name automatically resolved to bundle_id."},
                 "action": {
                     "type": "string",
                     "enum": ["activate", "launch", "terminate"],
-                    "description": "activate (padrao, preserva estado), launch (reinicia app) ou terminate (fecha app).",
+                    "description": "activate (default, preserves state), launch (cold restart), or terminate (force-close).",
                 },
             },
         },
@@ -297,35 +297,36 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_open_url",
         "description": (
-            "Abre uma URL, deep link ou Atalho da Apple (ex.: 'https://...', 'shortcuts://run-shortcut?name=...') no iPhone."
+            "Open a URL, Universal Link, custom deep link, or Apple Shortcut "
+            "(e.g. 'https://...', 'shortcuts://run-shortcut?name=...') on the iPhone."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "url": {"type": "string", "description": "URL ou deep link a abrir."},
-                "bundle_id": {"type": "string", "description": "Opcional: app especifico para abrir a URL."},
+                "url": {"type": "string", "description": "URL or deep link to open."},
+                "bundle_id": {"type": "string", "description": "Optional target app bundle_id to handle the URL."},
             },
             "required": ["url"],
         },
     },
     {
         "name": "iphone_alert",
-        "description": "Inspeciona, digita em, aceita ou dispensa alertas/popups de sistema do iOS (permissoes, confirmacoes, prompts com senha/texto).",
+        "description": "Inspect, type into, accept, or dismiss iOS system alerts and permission prompts.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
                     "enum": ["get", "accept", "dismiss", "type"],
-                    "description": "get (le texto e botoes), accept, dismiss ou type (digita text no campo do alerta).",
+                    "description": "get (read text & buttons), accept, dismiss, or type (fill alert prompt field).",
                 },
                 "button_name": {
                     "type": "string",
-                    "description": "Opcional: nome exato do botao do alerta a acionar em accept/dismiss.",
+                    "description": "Optional exact alert button title to press on accept/dismiss.",
                 },
                 "text": {
                     "type": "string",
-                    "description": "Texto a digitar dentro do alerta quando action='type'.",
+                    "description": "Text to enter into the alert prompt when action='type'.",
                 },
             },
             "required": ["action"],
@@ -333,26 +334,26 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "iphone_clipboard",
-        "description": "Le (get) ou escreve (set) texto na area de transferencia (clipboard) do iPhone.",
+        "description": "Read (get) or write (set) plain text on the iPhone pasteboard (clipboard).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["get", "set"]},
-                "text": {"type": "string", "description": "Texto a copiar para o iPhone quando action='set'."},
+                "text": {"type": "string", "description": "Text to copy to the iPhone clipboard when action='set'."},
             },
             "required": ["action"],
         },
     },
     {
         "name": "iphone_list_apps",
-        "description": "Lista aplicativos instalados no iPhone via xcrun devicectl (funciona mesmo com WDA parado).",
+        "description": "List apps installed on the iPhone via xcrun devicectl (works even when WDA is stopped).",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "Filtro opcional por nome ou bundle_id."},
+                "query": {"type": "string", "description": "Optional substring filter by app name or bundle_id."},
                 "user_only": {
                     "type": "boolean",
-                    "description": "Oculta daemons/apps internos nao removiveis do sistema (padrao: true).",
+                    "description": "Hide non-removable internal system daemons/apps (default: true).",
                 },
             },
         },
@@ -360,13 +361,13 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_uninstall_app",
         "description": (
-            "DESTRUTIVO: desinstala um aplicativo do iPhone pelo bundle_id via xcrun devicectl. "
-            "Sempre peca confirmacao explicita ao usuario antes de chamar esta ferramenta."
+            "DESTRUCTIVE: uninstall an app from the iPhone by bundle_id via xcrun devicectl. "
+            "Always confirm explicitly with the user before invoking."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "bundle_id": {"type": "string", "description": "Bundle ID exato do aplicativo a remover."}
+                "bundle_id": {"type": "string", "description": "Exact Bundle ID of the app to uninstall."}
             },
             "required": ["bundle_id"],
         },
@@ -374,19 +375,19 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_airdrop_to_mac",
         "description": (
-            "Com a folha de compartilhamento (ShareSheet) aberta no iPhone, envia o item via AirDrop para o MacBook "
-            "e aguarda o arquivo chegar em ~/Downloads, retornando o caminho exato recebido."
+            "With an iOS Share Sheet open on the iPhone, send the item via AirDrop to this Mac "
+            "and wait for the received file in ~/Downloads, returning the exact downloaded path."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "target_label": {
                     "type": "string",
-                    "description": "Texto do destino no AirDrop (padrao: 'MacBook').",
+                    "description": "AirDrop recipient label to tap (default: 'MacBook').",
                 },
                 "wait_seconds": {
                     "type": "number",
-                    "description": "Segundos maximos aguardando chegada do arquivo em ~/Downloads (padrao: 12).",
+                    "description": "Maximum seconds to wait for the file to finish arriving in ~/Downloads (default: 12).",
                 },
             },
         },
@@ -394,36 +395,36 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_wait",
         "description": (
-            "Aguarda um texto ou seletor WDA (predicate string / class chain / xpath) aparecer (present) "
-            "ou desaparecer (absent) da tela sem precisar de loops manuais."
+            "Wait until visible text or a native WDA selector (predicate string / class chain / xpath) becomes "
+            "present or absent on screen without manual polling loops."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "text": {"type": "string", "description": "Texto visivel a aguardar em label/name/value."},
-                "exact": {"type": "boolean", "description": "Exige correspondencia exata para text (padrao: false)."},
+                "text": {"type": "string", "description": "Visible text to wait for in label/name/value."},
+                "exact": {"type": "boolean", "description": "Require exact text match (default: false)."},
                 "using": {
                     "type": "string",
                     "enum": ["predicate string", "class chain", "xpath", "accessibility id", "name", "class name"],
-                    "description": "Alternativa a text: estrategia nativa do WDA.",
+                    "description": "Alternative to text: native WDA locator strategy.",
                 },
-                "value": {"type": "string", "description": "Expressao do seletor quando usar 'using'."},
+                "value": {"type": "string", "description": "Locator expression when using 'using'."},
                 "state": {
                     "type": "string",
                     "enum": ["present", "absent"],
-                    "description": "Aguardar aparecer ('present', padrao) ou sumir ('absent').",
+                    "description": "Wait for element to appear ('present', default) or disappear ('absent').",
                 },
-                "timeout_seconds": {"type": "number", "description": "Tempo limite em segundos (padrao: 15)."},
-                "interval_seconds": {"type": "number", "description": "Intervalo entre verificacoes (padrao: 0.6)."},
+                "timeout_seconds": {"type": "number", "description": "Maximum wait duration in seconds (default: 15)."},
+                "interval_seconds": {"type": "number", "description": "Polling interval in seconds (default: 0.6)."},
             },
         },
     },
     {
         "name": "iphone_gesture",
         "description": (
-            "Gestos avancados e controles nativos do iOS: pinch (zoom), rotate, two_finger_tap, "
-            "scroll_to (rola ate encontrar texto/seletor), picker_select (gira roleta de data/opcao), "
-            "w3c_actions (acoes W3C multi-toque) e element_screenshot."
+            "Advanced iOS gestures and native controls: pinch (zoom), rotate, two_finger_tap, "
+            "scroll_to (scroll until text/selector is found), picker_select (spin date/option wheels), "
+            "w3c_actions (multi-touch W3C WebDriver actions), and element_screenshot."
         ),
         "inputSchema": {
             "type": "object",
@@ -432,32 +433,32 @@ TOOLS: List[Dict[str, Any]] = [
                     "type": "string",
                     "enum": ["pinch", "rotate", "two_finger_tap", "scroll_to", "picker_select", "w3c_actions", "element_screenshot"],
                 },
-                "scale": {"type": "number", "description": "Para pinch: >1 zoom in, <1 zoom out (ex.: 2.0 ou 0.5)."},
-                "rotation": {"type": "number", "description": "Para rotate: angulo em radianos."},
-                "velocity": {"type": "number", "description": "Velocidade de pinch/rotate (padrao: 1.0)."},
-                "text": {"type": "string", "description": "Para scroll_to: texto a localizar rolando a tela."},
-                "exact": {"type": "boolean", "description": "Para scroll_to: correspondencia exata (padrao: false)."},
+                "scale": {"type": "number", "description": "For pinch: >1 zooms in, <1 zooms out (e.g. 2.0 or 0.5)."},
+                "rotation": {"type": "number", "description": "For rotate: angle in radians."},
+                "velocity": {"type": "number", "description": "Gesture velocity for pinch/rotate (default: 1.0)."},
+                "text": {"type": "string", "description": "For scroll_to: text to find while scrolling."},
+                "exact": {"type": "boolean", "description": "For scroll_to: require exact match (default: false)."},
                 "direction": {
                     "type": "string",
                     "enum": ["up", "down", "left", "right"],
-                    "description": "Para scroll_to: direcao do swipe a cada tentativa (padrao: 'up').",
+                    "description": "For scroll_to: swipe direction per step (default: 'up').",
                 },
-                "max_swipes": {"type": "integer", "description": "Para scroll_to: maximo de swipes (padrao: 8)."},
-                "tap_when_found": {"type": "boolean", "description": "Para scroll_to: toca no elemento ao encontra-lo (padrao: false)."},
+                "max_swipes": {"type": "integer", "description": "For scroll_to: max swipe attempts (default: 8)."},
+                "tap_when_found": {"type": "boolean", "description": "For scroll_to: tap the element once found (default: false)."},
                 "using": {
                     "type": "string",
                     "enum": ["predicate string", "class chain", "xpath", "accessibility id", "name", "class name"],
-                    "description": "Seletor nativo WDA opcional (para pinch/rotate/two_finger_tap/scroll_to/element_screenshot).",
+                    "description": "Optional native WDA locator strategy (for pinch/rotate/two_finger_tap/scroll_to/element_screenshot).",
                 },
-                "value": {"type": "string", "description": "Valor do seletor 'using' ou valor desejado em picker_select."},
-                "picker_index": {"type": "integer", "description": "Para picker_select: indice da roleta na tela (padrao: 0)."},
-                "order": {"type": "string", "enum": ["next", "previous"], "description": "Para picker_select: direcao da roleta (padrao: next)."},
-                "offset": {"type": "number", "description": "Para picker_select: passo entre 0.01 e 0.5 (padrao: 0.1)."},
-                "max_attempts": {"type": "integer", "description": "Para picker_select: tentativas maximas ao buscar value."},
+                "value": {"type": "string", "description": "Locator value for 'using' or target value for picker_select."},
+                "picker_index": {"type": "integer", "description": "For picker_select: picker wheel index on screen (default: 0)."},
+                "order": {"type": "string", "enum": ["next", "previous"], "description": "For picker_select: wheel step direction (default: next)."},
+                "offset": {"type": "number", "description": "For picker_select: step fraction between 0.01 and 0.5 (default: 0.1)."},
+                "max_attempts": {"type": "integer", "description": "For picker_select: maximum turns while searching for value."},
                 "actions": {
                     "type": "array",
                     "items": {"type": "object"},
-                    "description": "Para w3c_actions: array W3C WebDriver /actions (ex.: gestos multi-toque).",
+                    "description": "For w3c_actions: W3C WebDriver /actions payload (e.g. multi-touch gestures).",
                 },
             },
             "required": ["action"],
@@ -466,8 +467,8 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_record_video",
         "description": (
-            "Grava a tela do iPhone em arquivo .mp4 local no Mac via xcrun devicectl (funciona mesmo sem WDA). "
-            "Use action='record' com duration_seconds para gravacao fechada, ou 'start'/'stop' para gravar enquanto opera o aparelho."
+            "Record the physical iPhone screen directly to a local .mp4 file on macOS via xcrun devicectl "
+            "(works even without WDA). Use action='record' with duration_seconds, or 'start'/'stop' to record while automating."
         ),
         "inputSchema": {
             "type": "object",
@@ -475,13 +476,13 @@ TOOLS: List[Dict[str, Any]] = [
                 "action": {"type": "string", "enum": ["record", "start", "stop", "status"]},
                 "save_path": {
                     "type": "string",
-                    "description": "Caminho .mp4 no Mac (padrao: ~/Downloads/iphone-record-<timestamp>.mp4).",
+                    "description": "Local .mp4 path on macOS (default: ~/Downloads/iphone-record-<timestamp>.mp4).",
                 },
                 "duration_seconds": {
                     "type": "number",
-                    "description": "Obrigatorio para action='record': duracao em segundos (1 a 300).",
+                    "description": "Required for action='record': duration in seconds (1 to 300).",
                 },
-                "codec": {"type": "string", "enum": ["h264", "hevc"], "description": "Codec de video (padrao: h264)."},
+                "codec": {"type": "string", "enum": ["h264", "hevc"], "description": "Video codec (default: h264)."},
             },
             "required": ["action"],
         },
@@ -489,8 +490,8 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_device",
         "description": (
-            "Controles avancados do aparelho via WDA: orientacao (retrato/paisagem), aparencia (light/dark), "
-            "Siri por texto, GPS real e simulado, auditoria oficial de acessibilidade da Apple e ajustes do WDA (/appium/settings)."
+            "Advanced device controls via WDA: screen orientation, light/dark appearance, Siri text commands, "
+            "real & simulated GPS coordinates, Apple official Accessibility Audit, and WDA /appium/settings."
         ),
         "inputSchema": {
             "type": "object",
@@ -520,16 +521,16 @@ TOOLS: List[Dict[str, Any]] = [
                         "UIA_DEVICE_ORIENTATION_PORTRAIT_UPSIDEDOWN",
                     ],
                 },
-                "mode": {"type": "string", "enum": ["light", "dark"], "description": "Para action='appearance'."},
-                "text": {"type": "string", "description": "Comando de texto para action='siri'."},
-                "latitude": {"type": "number", "description": "Para action='set_simulated_location'."},
-                "longitude": {"type": "number", "description": "Para action='set_simulated_location'."},
+                "mode": {"type": "string", "enum": ["light", "dark"], "description": "For action='appearance'."},
+                "text": {"type": "string", "description": "Text prompt for action='siri'."},
+                "latitude": {"type": "number", "description": "Latitude for action='set_simulated_location'."},
+                "longitude": {"type": "number", "description": "Longitude for action='set_simulated_location'."},
                 "audit_types": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Opcional para accessibility_audit (omitido = XCUIAccessibilityAuditTypeAll).",
+                    "description": "Optional audit categories for accessibility_audit (default: XCUIAccessibilityAuditTypeAll).",
                 },
-                "settings": {"type": "object", "description": "Dicionario de configuracoes para action='set_wda_settings'."},
+                "settings": {"type": "object", "description": "Key-value dictionary for action='set_wda_settings'."},
             },
             "required": ["action"],
         },
@@ -537,9 +538,9 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_dev",
         "description": (
-            "Ferramentas de desenvolvimento e sistema via xcrun devicectl/WDA: instalar .app/.ipa, copiar arquivos "
-            "de/para containers de apps de dev, listar/encerrar processos, resetar permissoes de app (camera/GPS/etc.) "
-            "e reiniciar o iPhone (DESTRUTIVO: confirmar antes de reboot ou terminate_process)."
+            "iOS developer & system utilities via xcrun devicectl/WDA: install .app/.ipa bundles, copy files "
+            "from/to app containers, list/terminate processes, reset app privacy permissions (camera/location/etc.), "
+            "and reboot the device (DESTRUCTIVE: confirm before reboot or terminate_process)."
         ),
         "inputSchema": {
             "type": "object",
@@ -556,34 +557,34 @@ TOOLS: List[Dict[str, Any]] = [
                         "reboot",
                     ],
                 },
-                "app_path": {"type": "string", "description": "Caminho do bundle .app/.ipa para install_app."},
-                "source": {"type": "string", "description": "Origem para copy_from (no iPhone) ou copy_to (no Mac)."},
-                "destination": {"type": "string", "description": "Destino para copy_from (no Mac) ou copy_to (no iPhone)."},
+                "app_path": {"type": "string", "description": "Path to .app or .ipa bundle for install_app."},
+                "source": {"type": "string", "description": "Source path for copy_from (on iPhone) or copy_to (on macOS)."},
+                "destination": {"type": "string", "description": "Destination path for copy_from (on macOS) or copy_to (on iPhone)."},
                 "domain_type": {
                     "type": "string",
                     "enum": ["appDataContainer", "appGroupDataContainer", "temporary", "systemCrashLogs"],
-                    "description": "Dominio de arquivos para copy_from/copy_to (padrao: appDataContainer).",
+                    "description": "Container domain for copy_from/copy_to (default: appDataContainer).",
                 },
                 "domain_identifier": {
                     "type": "string",
-                    "description": "Bundle ID ou identificador do dominio (obrigatorio para appDataContainer/appGroupDataContainer).",
+                    "description": "App Bundle ID or group identifier (required for appDataContainer/appGroupDataContainer).",
                 },
-                "query": {"type": "string", "description": "Filtro para list_processes."},
-                "limit": {"type": "integer", "description": "Limite de processos retornados (padrao: 80)."},
-                "pid": {"type": "integer", "description": "PID do processo para terminate_process."},
-                "force_kill": {"type": "boolean", "description": "Usa SIGKILL em terminate_process (padrao: false)."},
+                "query": {"type": "string", "description": "Optional filter string for list_processes."},
+                "limit": {"type": "integer", "description": "Max processes returned (default: 80)."},
+                "pid": {"type": "integer", "description": "Target PID for terminate_process."},
+                "force_kill": {"type": "boolean", "description": "Send SIGKILL on terminate_process (default: false)."},
                 "resource": {
                     "type": "string",
                     "description": (
-                        "Para reset_app_auth (no app ativo): nome amigavel ('location', 'camera', 'photos', "
+                        "For reset_app_auth (active app): friendly name ('location', 'camera', 'photos', "
                         "'microphone', 'contacts', 'calendar', 'reminders', 'health', 'bluetooth', 'local_network', "
-                        "'user_tracking', 'focus', 'homekit', 'media_library') ou numero inteiro XCUIProtectedResource."
+                        "'user_tracking', 'focus', 'homekit', 'media_library') or raw XCUIProtectedResource integer."
                     ),
                 },
                 "style": {
                     "type": "string",
                     "enum": ["full", "userspace"],
-                    "description": "Para reboot (padrao: full). Sempre peca confirmacao antes.",
+                    "description": "Reboot mode (default: full). Always ask confirmation before invoking.",
                 },
             },
             "required": ["action"],
@@ -592,18 +593,18 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "iphone_wda_raw",
         "description": (
-            "Rota coringa para chamar qualquer endpoint HTTP do WebDriverAgent (GET/POST/DELETE) diretamente, "
-            "incluindo rotas experimentais ou seletores nativos (/element, /elements, /wda/...)."
+            "Escape hatch to invoke any WebDriverAgent HTTP endpoint directly (GET/POST/DELETE), "
+            "including experimental routes or native locators (/element, /elements, /wda/...)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "method": {"type": "string", "enum": ["GET", "POST", "DELETE", "OPTIONS"]},
-                "path": {"type": "string", "description": "Caminho relativo no WDA (ex.: '/wda/pressableButtons', '/element')."},
-                "payload": {"type": "object", "description": "Corpo JSON opcional para POST."},
+                "path": {"type": "string", "description": "Relative WDA path (e.g. '/wda/pressableButtons', '/element')."},
+                "payload": {"type": "object", "description": "Optional JSON payload for POST."},
                 "needs_session": {
                     "type": "boolean",
-                    "description": "Prefixa automaticamente com /session/{sid} (padrao: true).",
+                    "description": "Automatically prefix path with /session/{sid} (default: true).",
                 },
             },
             "required": ["method", "path"],
@@ -613,7 +614,9 @@ TOOLS: List[Dict[str, Any]] = [
 
 
 def _compress_png_to_jpeg(png_bytes: bytes, max_dimension: int = 800, quality: int = 75) -> Tuple[bytes, str]:
-    """Redimensiona e converte PNG para JPEG usando o utilitario nativo /usr/bin/sips do macOS."""
+    """Resize and compress PNG bytes to JPEG using macOS native `/usr/bin/sips` (zero pip deps)."""
+    if not os.path.exists("/usr/bin/sips"):
+        return png_bytes, "image/png"
     fd_in, path_in = tempfile.mkstemp(prefix="iphone_shot_", suffix=".png")
     fd_out, path_out = tempfile.mkstemp(prefix="iphone_shot_", suffix=".jpg")
     os.close(fd_in)
@@ -690,10 +693,18 @@ def _wait_new_downloads(before: Dict[str, Tuple[int, float]], timeout: float = 1
 
 
 class IPhoneMCPServer:
-    """Dispatcher das ferramentas MCP sobre WDAClient e devicectl."""
+    """MCP tool dispatcher backed by WDAClient and xcrun devicectl."""
 
     def __init__(self, client: Optional[WDAClient] = None) -> None:
         self.client = client or WDAClient()
+
+    def _device_udid(self) -> str:
+        if hasattr(self.client, "resolve_udid"):
+            return self.client.resolve_udid()
+        udid = getattr(self.client, "udid", "")
+        if not udid:
+            raise WDAError("IPHONE_UDID is not configured.")
+        return str(udid)
 
     def _text(self, data: Any) -> List[Dict[str, Any]]:
         if isinstance(data, str):
@@ -747,7 +758,7 @@ class IPhoneMCPServer:
             return self._tool_dev(args)
         if name == "iphone_wda_raw":
             return self._tool_wda_raw(args)
-        raise ValueError(f"Ferramenta desconhecida: {name}")
+        raise ValueError(f"Unknown tool: {name}")
 
     def _tool_status(self, args: Dict[str, Any]) -> List[Dict[str, Any]]:
         auto_start = bool(args.get("auto_start", False))
@@ -782,7 +793,7 @@ class IPhoneMCPServer:
 
         return self._text(
             {
-                "configured_udid": self.client.udid,
+                "configured_udid": self.client.udid or "(auto-detect)",
                 "usb_devices": usb_devices,
                 "coredevice_physical": core_devices,
                 "managed_wda_runner": {"pid": managed_pid if managed_alive else None, "alive": managed_alive},
@@ -898,16 +909,16 @@ class IPhoneMCPServer:
                 screen_size=(w, h),
             )
             if not matches:
-                raise WDAError(f"Nenhum elemento visivel encontrado contendo {text!r}. Use iphone_ui_tree para inspecionar.")
+                raise WDAError(f"No visible element found matching {text!r}. Use iphone_ui_tree to inspect the screen.")
             idx = int(args.get("index") or 0)
             if idx < 0 or idx >= len(matches):
-                raise WDAError(f"index={idx} fora do intervalo (encontrados {len(matches)} elementos para {text!r}).")
+                raise WDAError(f"index={idx} out of range (found {len(matches)} elements matching {text!r}).")
             matched_element = matches[idx]
             tx, ty = float(matched_element["cx"]), float(matched_element["cy"])
         elif x is not None and y is not None:
             tx, ty = float(x), float(y)
         else:
-            raise ValueError("Informe (x e y) OU text em iphone_tap.")
+            raise ValueError("Provide either (x and y) OR text to iphone_tap.")
 
         hold_seconds = args.get("hold_seconds")
         double_tap = bool(args.get("double_tap", False))
@@ -952,11 +963,11 @@ class IPhoneMCPServer:
             elif d == "right":
                 fx, fy, tx, ty = max(20, cx - dx), cy, min(w - 20, cx + dx), cy
             else:
-                raise ValueError(f"direction invalida: {direction!r}")
+                raise ValueError(f"Invalid direction: {direction!r}")
         else:
             for k in ("from_x", "from_y", "to_x", "to_y"):
                 if args.get(k) is None:
-                    raise ValueError("Informe direction OU (from_x, from_y, to_x, to_y) em iphone_swipe.")
+                    raise ValueError("Provide direction OR (from_x, from_y, to_x, to_y) to iphone_swipe.")
             fx, fy = float(args["from_x"]), float(args["from_y"])
             tx, ty = float(args["to_x"]), float(args["to_y"])
 
@@ -1020,7 +1031,7 @@ class IPhoneMCPServer:
         elif btn in ("volumeUp", "volumeDown"):
             self.client.press_button(btn, duration=float(duration) if duration is not None else None)
         else:
-            raise ValueError(f"button invalido: {btn!r}")
+            raise ValueError(f"Invalid button: {btn!r}")
         return self._text({"ok": True, "button": btn})
 
     def _tool_open_app(self, args: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -1030,12 +1041,12 @@ class IPhoneMCPServer:
 
         resolved = None
         if not bundle_id and app_name:
-            resolved = devicectl.resolve_bundle_id(self.client.udid, app_name)
+            resolved = devicectl.resolve_bundle_id(self._device_udid(), app_name)
             if not resolved:
-                raise WDAError(f"App {app_name!r} nao encontrado no iPhone. Use iphone_list_apps para ver os bundle_ids.")
+                raise WDAError(f"App {app_name!r} not found on device. Use iphone_list_apps to inspect bundle IDs.")
             bundle_id = resolved["bundle_id"]
         if not bundle_id:
-            raise ValueError("Informe bundle_id ou app_name em iphone_open_app.")
+            raise ValueError("Provide bundle_id or app_name to iphone_open_app.")
 
         if action == "activate":
             self.client.activate_app(bundle_id)
@@ -1045,7 +1056,7 @@ class IPhoneMCPServer:
             terminated = self.client.terminate_app(bundle_id)
             return self._text({"ok": True, "action": "terminate", "bundle_id": bundle_id, "terminated": terminated})
         else:
-            raise ValueError(f"action invalida: {action!r}")
+            raise ValueError(f"Invalid action: {action!r}")
 
         return self._text(
             {
@@ -1059,7 +1070,7 @@ class IPhoneMCPServer:
     def _tool_open_url(self, args: Dict[str, Any]) -> List[Dict[str, Any]]:
         url = str(args.get("url") or "").strip()
         if not url:
-            raise ValueError("url e obrigatoria em iphone_open_url.")
+            raise ValueError("url is required for iphone_open_url.")
         bundle_id = str(args.get("bundle_id") or "").strip() or None
         self.client.open_url(url, bundle_id=bundle_id)
         return self._text({"ok": True, "url": url, "bundle_id": bundle_id})
@@ -1081,7 +1092,7 @@ class IPhoneMCPServer:
             text = str(args.get("text") or "")
             self.client.set_alert_text(text)
             return self._text({"ok": True, "action": "type", "typed_chars": len(text)})
-        raise ValueError(f"action invalida em iphone_alert: {action!r}")
+        raise ValueError(f"Invalid action for iphone_alert: {action!r}")
 
     def _tool_clipboard(self, args: Dict[str, Any]) -> List[Dict[str, Any]]:
         action = str(args.get("action") or "").strip().lower()
@@ -1091,17 +1102,17 @@ class IPhoneMCPServer:
             text = str(args.get("text") or "")
             self.client.set_pasteboard(text)
             return self._text({"ok": True, "copied_chars": len(text)})
-        raise ValueError(f"action invalida em iphone_clipboard: {action!r}")
+        raise ValueError(f"Invalid action for iphone_clipboard: {action!r}")
 
     def _tool_list_apps(self, args: Dict[str, Any]) -> List[Dict[str, Any]]:
         query = args.get("query")
         user_only = bool(args.get("user_only", True))
-        apps = devicectl.list_apps(self.client.udid, query=query, user_only=user_only)
+        apps = devicectl.list_apps(self._device_udid(), query=query, user_only=user_only)
         return self._text({"count": len(apps), "apps": apps})
 
     def _tool_uninstall_app(self, args: Dict[str, Any]) -> List[Dict[str, Any]]:
         bundle_id = str(args.get("bundle_id") or "").strip()
-        res = devicectl.uninstall_app(self.client.udid, bundle_id)
+        res = devicectl.uninstall_app(self._device_udid(), bundle_id)
         return self._text(res)
 
     def _tool_airdrop_to_mac(self, args: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -1122,8 +1133,8 @@ class IPhoneMCPServer:
             airdrop_hits = find_elements_by_text(xml_source, "AirDrop", screen_size=(w, h))
             if not airdrop_hits:
                 raise WDAError(
-                    f"Nem {target_label!r} nem 'AirDrop' foram encontrados na tela. "
-                    "Abra a folha de compartilhamento (ShareSheet) antes de chamar iphone_airdrop_to_mac."
+                    f"Neither {target_label!r} nor 'AirDrop' was found on screen. "
+                    "Open the iOS Share Sheet before calling iphone_airdrop_to_mac."
                 )
             ad = airdrop_hits[0]
             self.client.tap(ad["cx"], ad["cy"])
@@ -1137,18 +1148,17 @@ class IPhoneMCPServer:
                 self.client.tap(el2["cx"], el2["cy"])
                 steps.append(f"tapped {el2.get('label') or target_label} at ({el2['cx']},{el2['cy']})")
             else:
-                # Fallback conhecido do iPhone 16 Pro quando o card do MacBook nao expoe label completo
                 self.client.tap(59, 237)
-                steps.append("tapped fallback MacBook AirDrop slot at (59,237)")
+                steps.append("tapped fallback AirDrop target slot at (59,237)")
 
         arrived = _wait_new_downloads(before, timeout=wait_seconds)
 
-        # Fecha popup residual se permanecer aberto
+        # Dismiss lingering share popover if still open
         try:
-            xml_after = self.client.page_source()
-            if "fechar popup" in xml_after.lower():
+            xml_after = self.client.page_source().lower()
+            if "dismiss popup" in xml_after or "fechar popup" in xml_after:
                 self.client.tap(200, 150)
-                steps.append("dismissed lingering popup at (200,150)")
+                steps.append("dismissed lingering popover at (200,150)")
         except WDAError:
             pass
 
@@ -1171,9 +1181,9 @@ class IPhoneMCPServer:
         interval = max(0.2, float(args.get("interval_seconds") or 0.6))
 
         if state not in ("present", "absent"):
-            raise ValueError(f"state invalido em iphone_wait: {state!r}")
+            raise ValueError(f"Invalid state in iphone_wait: {state!r}")
         if not (isinstance(text, str) and text.strip()) and not (using and value):
-            raise ValueError("Informe text OU (using e value) em iphone_wait.")
+            raise ValueError("Provide text OR (using and value) to iphone_wait.")
 
         start = time.time()
         deadline = start + timeout
@@ -1209,7 +1219,7 @@ class IPhoneMCPServer:
             if time.time() >= deadline:
                 target_desc = repr(text) if text else f"{using}={value!r}"
                 raise WDAError(
-                    f"Timeout ({timeout:.1f}s) aguardando state={state!r} para {target_desc} apos {checks} verificacoes."
+                    f"Timed out ({timeout:.1f}s) waiting for state={state!r} on {target_desc} after {checks} checks."
                 )
             time.sleep(interval)
 
@@ -1225,7 +1235,7 @@ class IPhoneMCPServer:
 
         if action == "pinch":
             if args.get("scale") is None:
-                raise ValueError("scale e obrigatorio para pinch (ex.: 2.0 zoom in, 0.5 zoom out).")
+                raise ValueError("scale is required for pinch (e.g. 2.0 zoom in, 0.5 zoom out).")
             elem_id = self._resolve_optional_element(args)
             scale = float(args["scale"])
             velocity = float(args.get("velocity") if args.get("velocity") is not None else (1.0 if scale >= 1.0 else -1.0))
@@ -1234,7 +1244,7 @@ class IPhoneMCPServer:
 
         if action == "rotate":
             if args.get("rotation") is None:
-                raise ValueError("rotation (em radianos) e obrigatorio para rotate.")
+                raise ValueError("rotation (in radians) is required for rotate.")
             elem_id = self._resolve_optional_element(args)
             rotation = float(args["rotation"])
             velocity = float(args.get("velocity") if args.get("velocity") is not None else 1.0)
@@ -1249,10 +1259,10 @@ class IPhoneMCPServer:
         if action == "picker_select":
             wheels = self.client.find_elements("class name", "XCUIElementTypePickerWheel")
             if not wheels:
-                raise WDAError("Nenhum XCUIElementTypePickerWheel encontrado na tela.")
+                raise WDAError("No XCUIElementTypePickerWheel found on screen.")
             pidx = int(args.get("picker_index") or 0)
             if pidx < 0 or pidx >= len(wheels):
-                raise WDAError(f"picker_index={pidx} fora do intervalo (encontradas {len(wheels)} roletas).")
+                raise WDAError(f"picker_index={pidx} out of range (found {len(wheels)} picker wheels).")
             wheel_id = wheels[pidx]
             order = str(args.get("order") or "next").lower()
             offset = float(args.get("offset") or 0.1)
@@ -1277,7 +1287,7 @@ class IPhoneMCPServer:
                 return self._text({"ok": True, "action": "scroll_to", "mode": "native_wda", "element_id": elem_id})
 
             if not isinstance(text, str) or not text.strip():
-                raise ValueError("Informe text OU (using e value) para scroll_to.")
+                raise ValueError("Provide text OR (using and value) for scroll_to.")
             exact = bool(args.get("exact", False))
             direction = str(args.get("direction") or "up").strip().lower()
             max_swipes = max(1, min(30, int(args.get("max_swipes") or 8)))
@@ -1306,19 +1316,19 @@ class IPhoneMCPServer:
                     self._tool_swipe({"direction": direction, "distance": "medium", "duration": 0.35})
                     time.sleep(0.6)
 
-            raise WDAError(f"Elemento com texto {text!r} nao encontrado apos {max_swipes} swipes ({direction}).")
+            raise WDAError(f"Element matching {text!r} not found after {max_swipes} swipes ({direction}).")
 
         if action == "w3c_actions":
             w3c = args.get("actions")
             if not isinstance(w3c, list) or not w3c:
-                raise ValueError("actions deve ser uma lista nao-vazia de acoes W3C.")
+                raise ValueError("actions must be a non-empty list of W3C action chains.")
             self.client.perform_w3c_actions(w3c)
             return self._text({"ok": True, "action": "w3c_actions", "chains": len(w3c)})
 
         if action == "element_screenshot":
             elem_id = self._resolve_optional_element(args)
             if not elem_id:
-                raise ValueError("Informe using e value para element_screenshot.")
+                raise ValueError("Provide using and value for element_screenshot.")
             png_bytes = self.client.element_screenshot_png_bytes(elem_id)
             img_bytes, mime = _compress_png_to_jpeg(png_bytes, max_dimension=800, quality=80)
             return [
@@ -1326,7 +1336,7 @@ class IPhoneMCPServer:
                 {"type": "image", "data": base64.b64encode(img_bytes).decode("ascii"), "mimeType": mime},
             ]
 
-        raise ValueError(f"action invalida em iphone_gesture: {action!r}")
+        raise ValueError(f"Invalid action in iphone_gesture: {action!r}")
 
     def _tool_record_video(self, args: Dict[str, Any]) -> List[Dict[str, Any]]:
         action = str(args.get("action") or "").strip().lower()
@@ -1348,9 +1358,9 @@ class IPhoneMCPServer:
 
         if action == "record":
             if args.get("duration_seconds") is None:
-                raise ValueError("duration_seconds e obrigatorio para action='record'.")
+                raise ValueError("duration_seconds is required for action='record'.")
             res = devicectl.record_screen_fixed(
-                self.client.udid,
+                self._device_udid(),
                 destination=save_path,
                 duration_seconds=float(args["duration_seconds"]),
                 codec=codec,
@@ -1362,11 +1372,11 @@ class IPhoneMCPServer:
             prev_pid = int(state.get("record_pid") or 0)
             if devicectl._pid_is_devicectl_record(prev_pid):
                 raise devicectl.DeviceCtlError(
-                    f"Ja existe uma gravacao ativa (PID {prev_pid} -> {state.get('record_path')}). Chame action='stop' antes."
+                    f"A screen recording is already active (PID {prev_pid} -> {state.get('record_path')}). Call action='stop' first."
                 )
             os.makedirs(CACHE_DIR, exist_ok=True)
             res = devicectl.start_screen_recording(
-                self.client.udid,
+                self._device_udid(),
                 destination=save_path,
                 codec=codec,
                 log_path=RECORD_LOG_PATH,
@@ -1382,7 +1392,7 @@ class IPhoneMCPServer:
             _save_state({"record_pid": 0})
             return self._text(res)
 
-        raise ValueError(f"action invalida em iphone_record_video: {action!r}")
+        raise ValueError(f"Invalid action in iphone_record_video: {action!r}")
 
     def _tool_device(self, args: Dict[str, Any]) -> List[Dict[str, Any]]:
         action = str(args.get("action") or "").strip().lower()
@@ -1392,7 +1402,7 @@ class IPhoneMCPServer:
         if action == "set_orientation":
             ori = str(args.get("orientation") or "").strip()
             if not ori:
-                raise ValueError("orientation e obrigatoria (PORTRAIT, LANDSCAPE, etc.).")
+                raise ValueError("orientation is required (PORTRAIT, LANDSCAPE, etc.).")
             self.client.set_orientation(ori)
             return self._text({"ok": True, "orientation": ori})
         if action == "appearance":
@@ -1402,7 +1412,7 @@ class IPhoneMCPServer:
         if action == "siri":
             text = str(args.get("text") or "").strip()
             if not text:
-                raise ValueError("text e obrigatorio para action='siri'.")
+                raise ValueError("text is required for action='siri'.")
             self.client.activate_siri(text)
             return self._text({"ok": True, "siri_text": text})
         if action == "get_location":
@@ -1411,7 +1421,7 @@ class IPhoneMCPServer:
             return self._text(self.client.get_simulated_location())
         if action == "set_simulated_location":
             if args.get("latitude") is None or args.get("longitude") is None:
-                raise ValueError("latitude e longitude sao obrigatorios para set_simulated_location.")
+                raise ValueError("latitude and longitude are required for set_simulated_location.")
             lat, lon = float(args["latitude"]), float(args["longitude"])
             self.client.set_simulated_location(lat, lon)
             return self._text({"ok": True, "simulated_location": {"latitude": lat, "longitude": lon}})
@@ -1427,11 +1437,11 @@ class IPhoneMCPServer:
         if action == "set_wda_settings":
             settings = args.get("settings")
             if not isinstance(settings, dict) or not settings:
-                raise ValueError("settings deve ser um objeto JSON nao-vazio.")
+                raise ValueError("settings must be a non-empty JSON object.")
             updated = self.client.set_settings(settings)
             return self._text({"ok": True, "settings": updated})
 
-        raise ValueError(f"action invalida em iphone_device: {action!r}")
+        raise ValueError(f"Invalid action in iphone_device: {action!r}")
 
     def _tool_dev(self, args: Dict[str, Any]) -> List[Dict[str, Any]]:
         action = str(args.get("action") or "").strip().lower()
@@ -1439,20 +1449,20 @@ class IPhoneMCPServer:
         if action == "install_app":
             app_path = str(args.get("app_path") or "").strip()
             if not app_path:
-                raise ValueError("app_path e obrigatorio para install_app.")
-            return self._text(devicectl.install_app(self.client.udid, app_path))
+                raise ValueError("app_path is required for install_app.")
+            return self._text(devicectl.install_app(self._device_udid(), app_path))
 
         if action in ("copy_from", "copy_to"):
             direction = "from" if action == "copy_from" else "to"
             source = str(args.get("source") or "").strip()
             destination = str(args.get("destination") or "").strip()
             if not source or not destination:
-                raise ValueError("source e destination sao obrigatorios para copy_from/copy_to.")
+                raise ValueError("source and destination are required for copy_from/copy_to.")
             domain_type = str(args.get("domain_type") or "appDataContainer").strip()
             domain_id = str(args.get("domain_identifier") or "").strip() or None
             return self._text(
                 devicectl.copy_files(
-                    self.client.udid,
+                    self._device_udid(),
                     direction=direction,
                     source=source,
                     destination=destination,
@@ -1463,7 +1473,7 @@ class IPhoneMCPServer:
 
         if action == "list_processes":
             procs = devicectl.list_processes(
-                self.client.udid,
+                self._device_udid(),
                 query=args.get("query"),
                 limit=int(args.get("limit") or 80),
             )
@@ -1471,10 +1481,10 @@ class IPhoneMCPServer:
 
         if action == "terminate_process":
             if args.get("pid") is None:
-                raise ValueError("pid e obrigatorio para terminate_process.")
+                raise ValueError("pid is required for terminate_process.")
             return self._text(
                 devicectl.terminate_process(
-                    self.client.udid,
+                    self._device_udid(),
                     pid=int(args["pid"]),
                     force_kill=bool(args.get("force_kill", False)),
                 )
@@ -1483,7 +1493,7 @@ class IPhoneMCPServer:
         if action == "reset_app_auth":
             raw_res = str(args.get("resource") or "").strip().lower()
             if not raw_res:
-                raise ValueError(f"resource e obrigatorio. Opcoes: {sorted(PROTECTED_RESOURCES.keys())}")
+                raise ValueError(f"resource is required. Valid options: {sorted(PROTECTED_RESOURCES.keys())}")
             if raw_res in PROTECTED_RESOURCES:
                 code = PROTECTED_RESOURCES[raw_res]
             else:
@@ -1491,36 +1501,35 @@ class IPhoneMCPServer:
                     code = int(raw_res, 0)
                 except ValueError as exc:
                     raise ValueError(
-                        f"resource invalido: {raw_res!r}. Use um de {sorted(PROTECTED_RESOURCES.keys())} ou inteiro."
+                        f"Invalid resource: {raw_res!r}. Use one of {sorted(PROTECTED_RESOURCES.keys())} or an integer."
                     ) from exc
             self.client.reset_app_auth(code)
             return self._text({"ok": True, "resource": raw_res, "code": code})
 
         if action == "reboot":
             style = str(args.get("style") or "full").strip().lower()
-            return self._text(devicectl.reboot_device(self.client.udid, style=style))
+            return self._text(devicectl.reboot_device(self._device_udid(), style=style))
 
-        raise ValueError(f"action invalida em iphone_dev: {action!r}")
+        raise ValueError(f"Invalid action in iphone_dev: {action!r}")
 
     def _tool_wda_raw(self, args: Dict[str, Any]) -> List[Dict[str, Any]]:
         method = str(args.get("method") or "GET").strip().upper()
         path = str(args.get("path") or "").strip()
         if not path:
-            raise ValueError("path e obrigatorio em iphone_wda_raw.")
+            raise ValueError("path is required for iphone_wda_raw.")
         payload = args.get("payload")
         if payload is not None and not isinstance(payload, dict):
-            raise ValueError("payload deve ser um objeto JSON.")
+            raise ValueError("payload must be a JSON object.")
         needs_session = bool(args.get("needs_session", True))
         res = self.client.raw_request(method, path, payload=payload, needs_session=needs_session)
         return self._text({"ok": True, "method": method, "path": path, "value": res})
 
 
 def dispatch_rpc_message(server: IPhoneMCPServer, msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Processa uma mensagem JSON-RPC 2.0 MCP e devolve a resposta (ou None para notificacoes)."""
+    """Process a single MCP JSON-RPC 2.0 message and return a response dict (or None for notifications)."""
     method = msg.get("method")
     req_id = msg.get("id")
 
-    # Notificacoes (sem id) nao recebem resposta
     if req_id is None:
         return None
 
@@ -1534,7 +1543,7 @@ def dispatch_rpc_message(server: IPhoneMCPServer, msg: Dict[str, Any]) -> Option
             "result": {
                 "protocolVersion": negotiated,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "iphone-control", "version": __version__},
+                "serverInfo": {"name": "iphone-mcp", "version": __version__},
             },
         }
     if method == "ping":
@@ -1563,7 +1572,7 @@ def dispatch_rpc_message(server: IPhoneMCPServer, msg: Dict[str, Any]) -> Option
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
-                    "content": [{"type": "text", "text": f"Erro em {tool_name}: {exc}"}],
+                    "content": [{"type": "text", "text": f"Error in {tool_name}: {exc}"}],
                     "isError": True,
                 },
             }
@@ -1571,12 +1580,12 @@ def dispatch_rpc_message(server: IPhoneMCPServer, msg: Dict[str, Any]) -> Option
     return {
         "jsonrpc": "2.0",
         "id": req_id,
-        "error": {"code": -32601, "message": f"Metodo nao suportado: {method}"},
+        "error": {"code": -32601, "message": f"Unsupported method: {method}"},
     }
 
 
 def run_stdio_server() -> None:
-    """Loop principal stdio JSON-RPC 2.0 (line-delimited JSON)."""
+    """Main line-delimited JSON-RPC 2.0 stdio loop."""
     server = IPhoneMCPServer()
     for raw_line in sys.stdin:
         line = raw_line.strip()
