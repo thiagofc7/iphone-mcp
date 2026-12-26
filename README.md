@@ -10,6 +10,11 @@
 
 `iphone-mcp` talks directly to macOS's native `/var/run/usbmuxd` Unix socket + WebDriverAgent (WDA) + `xcrun devicectl`, auto-starts WDA on demand, and strips verbose iOS accessibility XML into compact tap coordinates so AI agents navigate real apps fast without burning tokens.
 
+<p align="center">
+  <img src="./docs/demo.gif" alt="iphone-mcp controlling a physical iPhone over direct USB usbmuxd" width="100%" />
+</p>
+<p align="center"><sub><a href="https://github.com/thiagofc7/iphone-mcp/releases/tag/v1.2.0">Download full 1080p MP4 demo (Release v1.2.0)</a></sub></p>
+
 ---
 
 ## Why `iphone-mcp`?
